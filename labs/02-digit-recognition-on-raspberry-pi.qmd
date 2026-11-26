@@ -1,4 +1,4 @@
-# Lab 3 — Reading Handwritten Digits on a Raspberry Pi with MATLAB
+# Lab 2 — Reading Handwritten Digits on a Raspberry Pi with MATLAB
 
 ::: {.callout-important title="What you will build"}
 A handwritten-digit reader that runs on a **Raspberry Pi 5**. You write a digit on a sheet of paper and hold it in front of the Pi camera, and the Pi reports which digit it is, from 0 to 9, or "no digit" for blank paper. You train a convolutional neural network (CNN) in MATLAB, compress it with pruning, projection, and quantization, generate C++ code, and build and run the program on the Pi, all from MATLAB with the Raspberry Pi Blockset.

@@ -1,7 +1,7 @@
 %[text] # Digit Recognition on a Raspberry Pi 5
 %[text] ## Part 1: Prepare the Digit Images
 %[text] A **Raspberry Pi 5** with a camera reads a handwritten digit from 0 to 9: you write a digit on a sheet of paper, hold it in front of the camera, and the Pi reports which digit it is. The network runs on the Pi as generated C++ code.
-%[text] The workflow is the same as in the finger-counting tutorial, with a simpler task and cleaner data:
+%[text] The workflow is the same as in the first two tutorials, applied to images:
 %[text] - **Part 1 — Prepare data** (this script)
 %[text] - **Part 2 — Train the network**
 %[text] - **Part 3 — Compress the network**

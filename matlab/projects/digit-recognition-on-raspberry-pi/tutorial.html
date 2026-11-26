@@ -284,13 +284,13 @@ td:has(> .led) { white-space: nowrap; }
 </nav>
 
 <main>
-<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial 4</p>
+<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial 3</p>
 <h1>Read Handwritten Digits with a Raspberry Pi 5 Camera Using a Network Trained in MATLAB</h1>
 
 <section id="overview">
 <p class="lede">This example shows how to train, compress, and deploy a handwritten-digit reader from MATLAB® to a Raspberry Pi® 5. You write a digit on a sheet of paper and hold it in front of the Pi camera, and the Pi reports which digit it is, from 0 to 9. The network runs on the Pi as generated C++ code, with no MATLAB on the board.</p>
 
-<p>The example follows the same workflow as the finger-counting tutorial, with a simpler task and cleaner data: the training images come with Deep Learning Toolbox, so nothing needs to be downloaded. The new part is the bridge between a camera and a data set. A camera sees dark ink on white paper under uneven light, while the training images are white digits on a black background and centered. A short function, <code>preprocessFrame</code>, closes that gap, and it runs in MATLAB and on the Pi in exactly the same way.</p>
+<p>The example follows the same workflow as the first two tutorials, applied to images: the training images come with Deep Learning Toolbox, so nothing needs to be downloaded. The new part is the bridge between a camera and a data set. A camera sees dark ink on white paper under uneven light, while the training images are white digits on a black background and centered. A short function, <code>preprocessFrame</code>, closes that gap, and it runs in MATLAB and on the Pi in exactly the same way.</p>
 
 <div class="spec" aria-label="Setup">
   <span><b>Raspberry Pi 5</b> 64-bit OS</span>
@@ -609,7 +609,6 @@ peakMemory = VmHWM:    28048 kB          % includes the camera libraries</pre>
 
 <h3>Related Examples</h3>
 <ul>
-  <li><a href="../03-finger-counting-on-raspberry-pi/README.md">Tutorial 3: Count Fingers with a Raspberry Pi 5 Camera Using a Network Trained in MATLAB</a></li>
   <li><a href="https://www.mathworks.com/help/coder/ug/code-generation-for-quantized-deep-learning-network-on-raspberry-pi.html">Code Generation for Quantized Deep Learning Network on Raspberry Pi</a></li>
 </ul>
 

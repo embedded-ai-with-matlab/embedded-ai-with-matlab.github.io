@@ -1,4 +1,4 @@
-# Tutorial 4: Reading Handwritten Digits on a Raspberry Pi 5
+# Tutorial 3: Reading Handwritten Digits on a Raspberry Pi 5
 
 You write a digit on a sheet of paper and hold it in front of the Raspberry Pi camera, and the Pi reports which digit it is (0 to 9), or "no digit" for blank paper. You train a small convolutional neural network in MATLAB on the digit images that come with Deep Learning Toolbox, compress it with pruning, projection, and quantization, generate C++ code, and run it on the Pi, all from MATLAB with the Raspberry Pi Blockset.
 
