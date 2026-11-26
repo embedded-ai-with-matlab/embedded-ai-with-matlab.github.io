@@ -22,11 +22,11 @@ Running the detector on a small sensor node avoids streaming raw vibration data 
 
 ### Problem statement
 
-Using 45 recordings made with the board's own IMU, build a monitor that reports every second whether the board is **still** (level 0), **vibrating lightly** (level 1), or **vibrating strongly** (level 2). It also flags vibration that fits none of these levels. The monitor shows the result on the board's RGB LED, with no computer needed after flashing.
+Using **45 recordings** made with the board's own IMU, build a monitor that reports every second whether the board is **still** (level 0), **vibrating lightly** (level 1), or **vibrating strongly** (level 2). It also flags vibration that fits none of these levels. The monitor shows the result on the board's RGB LED, with no computer needed after flashing.
 
 The data and the device make this harder than it sounds:
 
-- **Small dataset:** there are only 15 recordings per class, so the evaluation must be split by recording to give an honest estimate on new sessions.
+- **Small dataset:** there are only **15 recordings per class**, so the evaluation must be split by recording to give an honest estimate on new sessions.
 - **Imperfect logging:** the logger occasionally missed samples, so the recordings must be resampled onto a uniform time grid.
 - **Hidden shortcuts:** the classes were recorded at different board orientations, so the features must not let the model learn "tilted means shaking".
 - **Overlapping classes:** a vigorous tap carries as much energy as a gentle shake, so the model must use the shape of the signal, not just its level.
@@ -108,6 +108,10 @@ The detector is a **hybrid** of two networks: a **1-D CNN classifier** that repo
 
 ![Workflow of the project, one script per stage.](../matlab/projects/vibration-severity-monitor/images/workflow.png){#fig-lab1-workflow width=95%}
 
+::: {.callout-note title="Why train neural networks for this problem?"}
+This problem can be solved with something much simpler: two thresholds on the vibration energy already classify 98.9% of the test windows correctly (Step 2 shows this baseline). The 1-D CNN and the autoencoder are used here **for tutorial purposes**. The task is small enough to train in under a minute and to inspect layer by layer, and it lets you practice the complete workflow of training, compression, quantization, C code generation, and deployment, which you can reuse on problems where a simple rule is not enough.
+:::
+
 The scripts are plain-text live scripts: open them in the MATLAB Editor to see formatted text and figures inline. Run them in order, because each script loads the MAT files saved by the previous one. Each script sets its own project folder, so you can run it from anywhere:
 
 ```{.matlab}
@@ -172,7 +176,7 @@ A network that saw the raw signal could learn the shortcut "tilted board means s
 
 ### Split the data by recording
 
-Use 9 recordings per class for training, 3 for validation, and 3 for testing. Windows from the same 30 s recording share orientation and handling, so splitting whole recordings, rather than windows, keeps the test honest.
+Use **9 recordings per class** for training, **3** for validation, and **3** for testing. Windows from the same 30 s recording share orientation and handling, so splitting whole recordings, rather than windows, keeps the test honest.
 
 ```{.matlab}
 recordingSplit = splitRecordings(recordings.Class,[9 3 3]);
@@ -209,7 +213,7 @@ accuracyBaseline = 100*mean(predict(baseline,log10(rmsOf(windowsTest))) == label
 accuracyBaseline = 98.8506
 ```
 
-Vibration energy alone separates most windows. Its three mistakes are vigorous taps classified as shaking: telling them apart needs the *shape* of the signal, an isolated impulse versus continuous motion.
+Vibration energy alone separates most windows (**98.9%** test accuracy). Its three mistakes are vigorous taps classified as shaking: telling them apart needs the *shape* of the signal, an isolated impulse versus continuous motion.
 
 ### Train the 1-D CNN classifier
 
@@ -250,12 +254,12 @@ Because the options include `Plots="training-progress"`, MATLAB opens a **traini
 ![Training progress of the classifier: accuracy (top) and loss (bottom).](../matlab/projects/vibration-severity-monitor/images/training-classifier.png){#fig-lab1-training-cls width=95%}
 
 - **Training curves** (blue) are computed on every mini-batch, so they are noisy. The training accuracy reaches 100% within the first few epochs, and the loss falls toward zero.
-- **Validation curves** (orange) are computed every 50 iterations on the 3 recordings per class held out for validation. Validation accuracy jumps to 92% after the first check and reaches 99% after about 500 iterations. The dip and bump around iterations 400–450 are a reminder that validation data is a small sample.
+- **Validation curves** (orange) are computed every 50 iterations on the 3 recordings per class held out for validation. Validation accuracy jumps to **92%** after the first check and reaches **99%** after about 500 iterations. The dip and bump around iterations 400–450 are a reminder that validation data is a small sample.
 - **Output network** (the black dot): `OutputNetwork="best-validation"` returns the network from the check with the lowest validation loss (iteration 850, about epoch 35), not the last one.
 - **What to look for:** a validation loss that stops falling or rises while the training loss keeps falling means the network has begun to memorize the training windows. Here the two curves end close together, so there is no sign of overfitting.
 ![Test set confusion charts: RMS threshold baseline (left) and 1-D CNN (right).](../matlab/projects/vibration-severity-monitor/images/confusion.png){#fig-lab1-confusion width=95%}
 
-The CNN also classifies the three boundary windows that the threshold got wrong. With only three test recordings per class, treat the exact percentage with care: it shows that the classes are well separated in new sessions, not that the model will never make a mistake.
+The CNN reaches **100%** test accuracy: it also classifies the three boundary windows that the threshold got wrong. With only three test recordings per class, treat the exact percentage with care: it shows that the classes are well separated in new sessions, not that the model will never make a mistake.
 
 ### Look inside the classifier
 
@@ -366,7 +370,7 @@ exportCompressionAnalysis(netCls,fullfile(projectFolder,"images","compression-an
 
 ![Analyze for Compression report of the trained classifier.](../matlab/projects/vibration-severity-monitor/images/compression-analysis.png){#fig-lab1-compression-report width=100%}
 
-The report estimates that pruning alone could remove up to 91.1% of the parameter memory, projection up to 91%, and int8 quantization 74.9%. These maximums are *structural* limits: how far each technique could go if the network structure were the only constraint, regardless of accuracy.
+The report estimates that pruning alone could remove up to **91.1%** of the parameter memory, projection up to **91%**, and int8 quantization **74.9%**. These maximums are *structural* limits: how far each technique could go if the network structure were the only constraint, regardless of accuracy.
 
 ![Learnable parameters and multiply-accumulate operations (MACs) per layer.](../matlab/projects/vibration-severity-monitor/images/compression-layers.png){#fig-lab1-layers width=90%}
 
@@ -382,7 +386,7 @@ npca = neuronPCA(netCls,mbqTrain);
 
 ![Explained variance of the layer activations.](../matlab/projects/vibration-severity-monitor/images/compression-pca.png){#fig-lab1-pca width=85%}
 
-`fc_1` is extremely redundant: two of its 32 directions carry more than 99% of the variance, and `conv1d_3` reaches 95% with a quarter of its directions. Separating no, light, and strong vibration is a simple task, and the network has more capacity than it needs.
+`fc_1` is extremely redundant: two of its 32 directions carry more than **99%** of the variance, and `conv1d_3` reaches **95%** with a quarter of its directions. Separating no, light, and strong vibration is a simple task, and the network has more capacity than it needs.
 
 ### Measure the accuracy cost of compression
 
@@ -399,7 +403,44 @@ netProjected = compressNetworkUsingProjection(netCls,npca,LearnablesReductionGoa
 
 ![Accuracy versus compression strength. Dashed: one-shot; solid: after fine-tuning. The star marks the recipe applied below.](../matlab/projects/vibration-severity-monitor/images/compression-sweep.png){#fig-lab1-sweep width=90%}
 
-Without fine-tuning, both techniques keep 100% accuracy up to about 40% reduction and then drop. With fine-tuning, pruning keeps 100% test accuracy all the way to 87% reduction, and projection keeps it to about 73% before it collapses. Projection breaks down earlier because it approximates every layer at once, while pruning removes whole filters but keeps the remaining ones intact.
+Without fine-tuning, both techniques keep **100%** accuracy up to about **40%** reduction and then drop. With fine-tuning, pruning keeps **100%** test accuracy all the way to **87%** reduction, and projection keeps it to about **73%** before it collapses. Projection breaks down earlier because it approximates every layer at once, while pruning removes whole filters but keeps the remaining ones intact.
+
+The tables give the numbers behind the figure. *Reduction* is the share of learnable parameters removed, *one-shot* is the test accuracy right after compression, and *fine-tuned* is the accuracy after 15 epochs of fine-tuning. The test set has 261 windows, so one wrong window costs 0.38 percentage points.
+
+**Taylor pruning**
+
+| Learnables | Reduction | One-shot accuracy | Fine-tuned accuracy |
+|---:|---:|---:|---:|
+| 7,347 (original) | 0% | 100% | 100% |
+| 6,288 | 14.4% | 100% | 100% |
+| 5,406 | 26.4% | 100% | 100% |
+| 4,347 | **40.8%** | **100%** | 100% |
+| 3,608 | 50.9% | 96.9% | 100% |
+| 3,006 | 59.1% | 66.7% | 100% |
+| 2,472 | 66.4% | 66.7% | 100% |
+| 1,869 | 74.6% | 66.7% | 100% |
+| 1,424 | 80.6% | 55.9% | 100% |
+| 964 | **86.9%** | 48.3% | **100%** |
+
+**Projection**
+
+| Learnables | Reduction | One-shot accuracy | Fine-tuned accuracy |
+|---:|---:|---:|---:|
+| 7,347 (original) | 0% | 100% | 100% |
+| 6,555 | 10.8% | 100% | 100% |
+| 5,806 | 21.0% | 100% | 100% |
+| 5,006 | 31.9% | 100% | 100% |
+| 4,220 | **42.6%** | **100%** | 100% |
+| 3,498 | 52.4% | 97.3% | 100% |
+| 2,837 | 61.4% | 91.6% | 100% |
+| 2,015 | **72.6%** | 88.9% | **100%** |
+| 1,267 | 82.8% | 67.8% | 96.9% |
+| 552 | 92.5% | 33.7% | 59.0% |
+
+- **Pruning, one-shot:** the accuracy stays at 100% up to about 41% reduction, then falls in steps. The value 66.7% is what you get when one of the three equally sized classes is lost completely (87 of the 261 test windows per class), which is consistent with removing the filters that one class depends on.
+- **Projection, one-shot:** the accuracy falls gradually instead (97.3%, 91.6%, 88.9%, 67.8%), because every layer is approximated a little at the same time. At 92.5% it reaches 33.7%, about the level of guessing among three classes.
+- **Fine-tuning** recovers 100% at every pruning strength up to 86.9%, and at every projection strength up to 72.6%. Beyond that, projection loses accuracy even after fine-tuning (96.9% at 82.8%, 59.0% at 92.5%).
+- **At equal strength** (about 73–75% reduction) the two techniques are equal after fine-tuning (100%) and differ only before it (66.7% for pruning, 88.9% for projection). Fine-tuning matters more than the choice of technique up to this point.
 
 ### Prune and project the classifier
 
@@ -441,7 +482,7 @@ Projection compressed 4 layers: "conv1d_2","conv1d_3","fc_1","fc_2"
 
 ![Network size and accuracy after each compression step.](../matlab/projects/vibration-severity-monitor/images/compression-stages.png){#fig-lab1-stages width=90%}
 
-The network keeps its accuracy after a 76% reduction in learnables. The sweep shows that pruning alone could remove more, so this recipe is deliberately conservative: with only three test recordings per class, 100% test accuracy does not guarantee the same result on new recordings, and some spare capacity makes the model more robust to how the board is held or mounted.
+The network keeps its accuracy after a **76%** reduction in learnables. The sweep shows that pruning alone could remove more, so this recipe is deliberately conservative: with only three test recordings per class, 100% test accuracy does not guarantee the same result on new recordings, and some spare capacity makes the model more robust to how the board is held or mounted.
 
 ## Step 4 — Quantize the networks
 
@@ -466,11 +507,26 @@ The script quantizes the autoencoder the same way and recomputes the robust thre
 
 ![Classifier parameter memory across the workflow.](../matlab/projects/vibration-severity-monitor/images/memory.png){#fig-lab1-memory width=75%}
 
-The int8 classifier needs 2.0 KB of parameter memory, a 93% reduction, and still classifies every test window correctly. Run `Part3a_ExploreCompression.m` again to place this result in the full design space: every option from the sweep at float32 and at the estimated int8 size, and the path taken through Steps 3 and 4.
+The int8 classifier needs **2.0 KB** of parameter memory, a **93%** reduction, and still classifies every test window correctly. Run `Part3a_ExploreCompression.m` again to place this result in the full design space: every option from the sweep at float32 and at the estimated int8 size, and the path taken through Steps 3 and 4.
 
 ![Compression design space: test accuracy versus classifier parameter memory.](../matlab/projects/vibration-severity-monitor/images/compression-design-space.png){#fig-lab1-design-space width=90%}
 
 Moving to the right means a smaller model. Every option fits easily in the board's flash, so the choice is about accuracy, inference time, and leaving room for the application. The pruning curve shows that an int8 classifier of about 1 KB would also be possible.
+
+### What each step cost in accuracy
+
+The test accuracy is **100%** after pruning, after projection, and after quantization, so it cannot show small changes. These columns add the validation accuracy and how confident the classifier is on the test windows (the probability it gives to the correct class).
+
+| Stage | Validation accuracy | Test accuracy | Wrong test windows | Mean probability of the correct class | Test loss |
+|---|---:|---:|---:|---:|---:|
+| Original (float32) | 99.2% | 100% | 0 | 0.9997 | 0.00028 |
+| Pruned + projected (float32) | 100% | 100% | 0 | 0.9999 | 0.00011 |
+| Pruned + projected + int8 | 100% | 100% | 0 | 0.9961 | 0.0039 |
+
+- **Pruning and projection:** no loss. The compressed float32 network is as accurate as the original and slightly more confident.
+- **Quantization:** the int8 classifier gives the **same class as the float32 network on all 261 test windows**. The probabilities differ by a median of 0.00006 and by at most 0.025.
+- **The int8 loss is higher** although no window is wrong: every test window gets the top probability 0.996, which is 255/256, so the int8 output appears to have steps of 1/256 (0.0039). The larger loss comes from this coarse output, not from additional mistakes.
+- **How far to trust this:** 261 test windows from 3 recordings per class. Differences smaller than one window (0.38 points) cannot be seen.
 
 ## Step 5 — Generate C code
 
@@ -583,7 +639,7 @@ Sketch uses 112256 bytes (11%) of program storage space. Maximum is 983040 bytes
 Global variables use 48344 bytes (18%) of dynamic memory, leaving 213800 bytes for local variables. Maximum is 262144 bytes.
 ```
 
-The complete application, including Mbed OS, the IMU driver, and both networks, uses 11% of the flash and 18% of the RAM.
+The complete application, including Mbed OS, the IMU driver, and both networks, uses **11%** of the flash and **18%** of the RAM.
 
 ### Test the monitor live
 
@@ -604,19 +660,19 @@ fields = split(readline(board),",");
 | Shaking | 9 | level 2, red |
 | Still | 10 | level 0, green |
 
-The classifier tracked every phase, with a confidence of 0.98–0.996 on all windows except the one where tapping started partway through (0.65). The autoencoder score rose above the threshold in five windows where the classifier reported level 0: two as a hand approached the board, two while the board settled after shaking, and one small bump. None lasted three windows, so the LED stayed green. Inference takes **65 ms** per window on the 64 MHz Cortex-M4F, well within the one-second window.
+The classifier tracked every phase, with a confidence of **0.98–0.996** on all windows except the one where tapping started partway through (0.65). The autoencoder score rose above the threshold in five windows where the classifier reported level 0: two as a hand approached the board, two while the board settled after shaking, and one small bump. None lasted three windows, so the LED stayed green. Inference takes **65 ms** per window on the 64 MHz Cortex-M4F, well within the one-second window.
 
 ## Results summary
 
 | Quantity | Reference result |
 |---|---|
-| RMS threshold baseline, test accuracy | 98.9% |
-| 1-D CNN, test accuracy (float32 and int8) | 100% |
-| Classifier parameter memory | 28.7 KB → 2.0 KB (−93%) |
+| RMS threshold baseline, test accuracy | **98.9%** |
+| 1-D CNN, test accuracy (float32 and int8) | **100%** |
+| Classifier parameter memory | 28.7 KB → **2.0 KB** (**−93%**) |
 | MATLAB versus generated code | identical levels and flags on 261 test windows |
-| Sketch size on the board | 11% flash, 18% RAM |
-| Inference time on the board | 65 ms per one-second window |
-| Live test | 34 of 34 windows matched the action |
+| Sketch size on the board | **11%** flash, **18%** RAM |
+| Inference time on the board | **65 ms** per one-second window |
+| Live test | **34 of 34** windows matched the action |
 
 ## Extension challenge
 
