@@ -79,7 +79,7 @@ The scripts are plain-text live scripts: open them in the MATLAB Editor to see f
 
 ## Step 1 — Prepare the data
 
-Run `Part1_PrepareData.m`. The data set that comes with Deep Learning Toolbox has 10,000 grayscale images of handwritten digits, 28 × 28 pixels, 1,000 for each digit. The digits are white on a black background.
+Run `Part1_PrepareData.m`. The data set that comes with Deep Learning Toolbox has **10,000** grayscale images of handwritten digits, 28 × 28 pixels, **1,000** for each digit. The digits are white on a black background.
 
 ```{.matlab}
 dataFolder = fullfile(matlabroot,"toolbox","nnet","nndemos","nndatasets","DigitDataset");
@@ -144,7 +144,7 @@ dsTrain = augmentedImageDatastore([28 28 1],XTrain,labelsTrain,DataAugmentation=
 
 ![Top row: original training images. Bottom row: one random augmentation of each (rotation, shear, scaling, and shifting).](../matlab/projects/digit-recognition-on-raspberry-pi/images/augmentation.png){#fig-lab3-aug width=90%}
 
-MATLAB opens the **training-progress window** while `trainnet` runs. On a laptop CPU, the 30 epochs take about a minute.
+MATLAB opens the **training-progress window** while `trainnet` runs. On a laptop CPU, the **30 epochs** take about a minute.
 
 ![Training progress of one run. The validation curve is unsteady at first and settles near 98–99%, with an occasional dip. The black dot marks the network that is returned.](../matlab/projects/digit-recognition-on-raspberry-pi/images/training-progress.png){#fig-lab3-training width=95%}
 
@@ -160,7 +160,7 @@ accuracyTest = 98.9333
 
 ![Accuracy of each digit on the test set.](../matlab/projects/digit-recognition-on-raspberry-pi/images/per-class-accuracy.png){#fig-lab3-perclass width=65%}
 
-Every digit is recognized in at least 96.7% of the test images. This number is high because the test images are written in the same styles as the training images. It is not a promise about your handwriting, your pen, and the camera.
+Every digit is recognized in at least **96.7%** of the test images. This number is high because the test images are written in the same styles as the training images. It is not a promise about your handwriting, your pen, and the camera.
 
 **Grad-CAM** highlights the pixels that raised the score of the predicted class: the network looks at the strokes of the digit.
 
@@ -182,7 +182,7 @@ exportCompressionAnalysis(net,fullfile(projectFolder,"images","compression-analy
 
 ![Analyze for Compression report of the trained network.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression-analysis.png){#fig-lab3-report width=100%}
 
-The report estimates that pruning could remove up to 95.6% of the parameter memory, projection up to 96.6%, and int8 quantization 75.1%. These maximums are *structural* limits: how far each technique could go if the network structure were the only constraint, regardless of accuracy.
+The report estimates that pruning could remove up to **95.6%** of the parameter memory, projection up to **96.6%**, and int8 quantization **75.1%**. These maximums are *structural* limits: how far each technique could go if the network structure were the only constraint, regardless of accuracy.
 
 ![Learnable parameters and multiply-accumulate operations (MACs) per layer.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression-layers.png){#fig-lab3-layers width=85%}
 
@@ -198,7 +198,7 @@ npca = neuronPCA(net,mbqTrain);
 
 ![Explained variance of the layer activations.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression-pca.png){#fig-lab3-pca width=75%}
 
-`conv_1` reaches 95% of the variance with about a fifth of its directions and `conv_3` with about a third, while `conv_2` needs about half. The network has more capacity than reading ten digits requires.
+`conv_1` reaches **95%** of the variance with about a fifth of its directions and `conv_3` with about a third, while `conv_2` needs about half. The network has more capacity than reading ten digits requires.
 
 #### Measure the accuracy cost of compression
 
@@ -212,7 +212,7 @@ netProjected = compressNetworkUsingProjection(net,npca,LearnablesReductionGoal=g
 
 ![Accuracy versus compression strength. Dashed: one-shot; solid: after fine-tuning. The star marks the recipe applied below.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression-sweep.png){#fig-lab3-sweep width=85%}
 
-Without fine-tuning, both techniques lose almost all of their accuracy: projection falls to 10–16% even when only 11% of the parameters are removed, and pruning keeps 91% at 16% removed and 25% at 62%. With fine-tuning, pruning keeps 98.3% up to 62% removed and 94.7% at 78%. Projection keeps 99.5% up to 32% and 97.9% at 51%, and then collapses (92.5% at 71% and 59.5% at 91%). Projection breaks down earlier because it approximates every layer at once, while pruning removes whole filters but keeps the remaining ones intact.
+Without fine-tuning, both techniques lose almost all of their accuracy: projection falls to **10–16%** even when only 11% of the parameters are removed, and pruning keeps **91%** at 16% removed and **25%** at 62%. With fine-tuning, pruning keeps **98.3%** up to 62% removed and **94.7%** at 78%. Projection keeps **99.5%** up to 32% and **97.9%** at 51%, and then collapses (**92.5%** at 71% and **59.5%** at 91%). Projection breaks down earlier because it approximates every layer at once, while pruning removes whole filters but keeps the remaining ones intact.
 
 ### Prune and project the network
 
@@ -235,7 +235,7 @@ netProjected = trainnet(dsTrain,netProjected,"crossentropy",optionsFineTune);
     Pruned + projected       7864         30.719            99.33
 ```
 
-Projection with a goal of 50% reduced the accuracy to 96.8% in a first try, so this lab removes a gentler 30%. Fine-tuning is also extra training, so a compressed network can score as well as the original, or even a little better.
+Projection with a goal of 50% reduced the accuracy to **96.8%** in a first try, so this lab removes a gentler 30%. Fine-tuning is also extra training, so a compressed network can score as well as the original, or even a little better.
 
 ## Step 4 — Quantize the network
 
@@ -255,7 +255,7 @@ netQ = quantize(quantObj,ExponentScheme="histogram");
     Pruned + projected + quantized (int8)        7681               7.93                   97.80
 ```
 
-The int8 network gives the same answer as the float network for 98.2% of the test images.
+The int8 network gives the same answer as the float network for **98.2%** of the test images.
 
 ![Network size, parameter memory, and test accuracy after each step.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression.png){#fig-lab3-compression width=100%}
 
@@ -263,7 +263,7 @@ Run `Part3a_ExploreCompression.m` again to place this result in the full design 
 
 ![Compression design space: test accuracy versus parameter memory.](../matlab/projects/digit-recognition-on-raspberry-pi/images/compression-design-space.png){#fig-lab3-design-space width=85%}
 
-Moving to the right means a smaller network. The path of this lab stays near the top of the chart: the int8 network needs 7.9 KB, the same as the float network that was pruned by 91% in the sweep, but it keeps 97.8% accuracy instead of 84.8%.
+Moving to the right means a smaller network. The path of this lab stays near the top of the chart: the int8 network needs **7.9 KB**, the same as the float network that was pruned by 91% in the sweep, but it keeps **97.8%** accuracy instead of **84.8%**.
 
 ## Step 5 — Generate C++ code
 
@@ -318,7 +318,7 @@ digitAgreement = 1               % the MEX function gives the same digit for eve
 maxDifference = 0                % and the same probabilities
 ```
 
-The whole function scores 95.9%, a little less than the network alone: turning a digit into a photograph and back changes a few pixels. Then the script generates the C++ library for a 64-bit ARM processor:
+The whole function scores **95.9%**, a little less than the network alone: turning a digit into a photograph and back changes a few pixels. Then the script generates the C++ library for a 64-bit ARM processor:
 
 ```{.matlab}
 cfg = coder.config("lib");
@@ -423,9 +423,9 @@ frame  3: no digit  (  0.7 ms)
 ...
 ```
 
-These lines are from a run in a dark scene without a digit. When a digit is in the square, a line has the form `frame 12: digit 7  (confidence  97%,   3.1 ms)`, with the digit, the confidence, and the time. With a digit, the preparation of the frame and the network take about 3 ms on the Pi 5, so the loop is limited by the camera and the pause, at about 10 frames per second.
+These lines are from a run in a dark scene without a digit. When a digit is in the square, a line has the form `frame 12: digit 7  (confidence  97%,   3.1 ms)`, with the digit, the confidence, and the time. With a digit, the preparation of the frame and the network take about **3 ms** on the Pi 5, so the loop is limited by the camera and the pause, at about 10 frames per second.
 
-To use it live without a time limit, open a terminal on your computer, log in to the Pi with `ssh`, go to the program folder, and start `./digitReaderApp.elf 2>/dev/null`. Each line appears while the program runs, and Ctrl+C stops it. The program is 163 KB, and it uses about 28 MB of memory while it runs, including the camera libraries.
+To use it live without a time limit, open a terminal on your computer, log in to the Pi with `ssh`, go to the program folder, and start `./digitReaderApp.elf 2>/dev/null`. Each line appears while the program runs, and Ctrl+C stops it. The program is **163 KB**, and it uses about **28 MB** of memory while it runs, including the camera libraries.
 
 ::: {.callout-warning title="Things that make it worse"}
 A thin or light pen, a digit that does not fill the green square, a sheet that moves, strong shadows across the paper, and other dark marks in the square (a fold, a printed line, the edge of the sheet) can all be read as strokes of a digit. Digits that look alike (1 and 7, 4 and 9, 3 and 5) are the most likely to be confused. Blank paper gives "no digit".
@@ -435,14 +435,14 @@ A thin or light pen, a digit that does not fill the green square, a sheet that m
 
 | Quantity | Reference result |
 |---|---|
-| Test accuracy, float network (1,500 images of the data set) | 98.9% |
-| Test accuracy, pruned and projected / int8 | 99.3% / 97.8% |
-| Parameter memory | 93.5 KB → 7.9 KB (−92%) |
-| Whole function on test images placed in camera frames | 95.9% |
+| Test accuracy, float network (1,500 images of the data set) | **98.9%** |
+| Test accuracy, pruned and projected / int8 | **99.3%** / **97.8%** |
+| Parameter memory | 93.5 KB → **7.9 KB** (**−92%**) |
+| Whole function on test images placed in camera frames | **95.9%** |
 | MATLAB versus generated code (MEX) | identical digits and probabilities |
-| Program size on the Pi | 163 KB |
-| Peak memory of the program on the Pi | about 28 MB |
-| Time per frame on the Pi (preparation and network) | about 3 ms |
+| Program size on the Pi | **163 KB** |
+| Peak memory of the program on the Pi | about **28 MB** |
+| Time per frame on the Pi (preparation and network) | about **3 ms** |
 | Accuracy on a camera, with your handwriting | not measured here: use "Measure your accuracy" |
 
 ## Extension challenge
