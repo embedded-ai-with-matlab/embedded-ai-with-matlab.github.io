@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rice Disease Classification on a Mobile Phone</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: documentation-example style: sticky step index, one 70ch reading column, Arial type, grey code and output boxes, blue links. */
+:root {
+  --ink: #212121;
+  --ink-soft: #5f6368;
+  --paper: #ffffff;
+  --panel: #f5f5f5;
+  --rule: #d9d9d9;
+  --trace: #0076a8;          /* link and step-marker blue */
+  --trace-soft: #e5f1f6;
+  --amber: #c45400;          /* orange accent: strings, callouts */
+  --code-bg: #f5f5f5;
+  --out-bg: #ffffff;
+  --plate: #ffffff;
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-body: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: Menlo, Monaco, Consolas, "Courier New", monospace;
+  --step-0: 0.82rem;
+  --step-1: 1rem;
+  --step-2: 1.2rem;
+  --step-3: 1.5rem;
+  --step-4: 2.1rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+    --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+    --plate: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+  --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+  --plate: #ffffff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.62;
+}
+a { color: var(--trace); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; border-radius: 2px; }
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+
+/* Step index */
+nav.index {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  align-self: start;
+  font-size: var(--step-0);
+  border-left: 1px solid var(--rule);
+  padding-left: 1rem;
+}
+nav.index p {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 0 0 0.6rem;
+}
+nav.index ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+nav.index a { color: var(--ink-soft); text-decoration: none; display: block; }
+nav.index a:hover { color: var(--trace); }
+nav.index .n { font-family: var(--font-mono); color: var(--trace); margin-right: 0.4rem; }
+
+main { min-width: 0; max-width: 46rem; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--trace);
+  letter-spacing: 0.04em;
+  margin: 0 0 0.6rem;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--step-4);
+  line-height: 1.12;
+  margin: 0 0 1.2rem;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-3);
+  line-height: 1.2;
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+  text-wrap: balance;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+h2 .num {
+  font-family: var(--font-mono);
+  font-size: var(--step-1);
+  font-weight: 500;
+  color: var(--paper);
+  background: var(--trace);
+  border-radius: 3px;
+  padding: 0.05rem 0.45rem;
+  flex: none;
+}
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-2);
+  margin: 2.2rem 0 0.6rem;
+  text-wrap: balance;
+}
+p, li { max-width: 68ch; }
+.lede { font-size: 1.08rem; color: var(--ink); }
+
+/* Board spec strip */
+.spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+  border-block: 1px solid var(--rule);
+  padding-block: 0.7rem;
+  margin: 1.6rem 0;
+}
+.spec b { color: var(--ink); font-weight: 500; }
+
+/* Key results */
+.results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 1.8rem 0;
+}
+.results div { background: var(--panel); padding: 0.9rem 1rem; min-width: 0; }
+.results strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.results span { font-size: var(--step-0); color: var(--ink-soft); }
+
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: 0.3rem; }
+.steps code { font-size: 0.85em; }
+
+.req {
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 1rem 1.2rem;
+  font-size: 0.92rem;
+  margin: 1.6rem 0;
+}
+.req p { margin: 0.2rem 0; }
+.req b { font-weight: 600; }
+
+/* Code and output */
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 0.08em 0.3em; border-radius: 3px; }
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.code { background: var(--code-bg); border: 1px solid var(--rule); }
+pre.out {
+  background: var(--out-bg);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--trace);
+  color: var(--ink-soft);
+}
+.c { color: var(--ink-soft); font-style: italic; }
+.k { color: var(--trace); }
+.s { color: var(--amber); }
+
+/* Figures */
+figure { margin: 1.4rem 0; }
+figure .plate {
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+figure img { display: block; width: 100%; height: auto; max-width: 100%; }
+figure.narrow .plate { max-width: 34rem; }
+figcaption { font-size: var(--step-0); color: var(--ink-soft); margin-top: 0.45rem; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 600; color: var(--ink-soft); border-bottom-color: var(--ink-soft); }
+td.num, th.num { text-align: right; }
+tr.best td { font-weight: 600; }
+
+.callout {
+  border-left: 3px solid var(--amber);
+  background: var(--panel);
+  padding: 0.8rem 1.1rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.4rem 0;
+}
+.callout p { margin: 0.3rem 0; }
+
+.seealso { font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.9; }
+.seealso code { background: var(--code-bg); }
+ol.refs { padding-left: 1.6rem; font-size: 0.92rem; }
+ol.refs li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: var(--step-0); color: var(--ink-soft); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.index { position: static; border-left: 0; padding-left: 0; border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+  nav.index ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  h1 { font-size: 1.85rem; }
+  nav.index ol { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PDF / print */
+@page { size: A4; margin: 16mm 15mm 18mm; }
+@media print {
+  :root { --paper: #ffffff; --panel: #f5f5f5; --code-bg: #f5f5f5; }
+  body { font-size: 10.5pt; }
+  .shell { display: block; padding: 0; max-width: none; }
+  nav.index { display: none; }
+  main { max-width: none; }
+  h2 { break-before: page; margin-top: 0; border-top: 0; }
+  h2.keep { break-before: auto; margin-top: 2rem; }
+  h3 { break-after: avoid; }
+  figure, pre, .table-wrap, .results, .callout { break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--ink); }
+}
+.led { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--led); margin-right: 0.45em; vertical-align: 0.02em; box-shadow: 0 0 0 1px var(--rule); }
+td:has(> .led) { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="index" aria-label="Steps">
+  <p>On this page</p>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#step-1"><span class="n">1</span>Prepare data</a></li>
+    <li><a href="#step-2"><span class="n">2</span>Fine-tune MobileNet-v2</a></li>
+    <li><a href="#step-3"><span class="n">3</span>Test the network</a></li>
+    <li><a href="#step-4"><span class="n">4</span>Generate C++ code</a></li>
+    <li><a href="#step-5"><span class="n">5</span>Build the iPhone app</a></li>
+    <li><a href="#step-6"><span class="n">6</span>Run on a Phone</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</nav>
+
+<main>
+<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial</p>
+<h1>Classify Rice Leaf Diseases on a Mobile Phone with a Network Trained in MATLAB</h1>
+
+<section id="overview">
+<p class="lede">This example shows how to fine-tune a pretrained MobileNet-v2 network in MATLAB® to recognize 9 diseases of rice (paddy) plants and healthy plants, generate C++ code for it with MATLAB Coder™, and run it in a mobile phone app. The reference app is built for the iPhone (iOS); the same generated C++ code can also be used in an Android app (see Step 6, not built or tested here). You take a photo of a rice plant with the phone camera, or pick one from the photo library, and the app tells which class it is, how sure it is, and how long the network took. The network runs on the phone as generated C++ code. No MATLAB, no internet connection, and no server are needed.</p>
+
+<p>The example follows the same workflow as the other tutorials, with two differences. The network is not trained from scratch: you start from MobileNet-v2, which was trained on 1.2 million everyday photos, and adapt it to rice photos (transfer learning). And the target is a phone, so the generated code is not tested on a development board: it is built as part of an Xcode project.</p>
+
+<div class="spec" aria-label="Setup">
+  <span><b>iPhone 17 Pro</b> iOS 27</span>
+  <span><b>10,407</b> photos</span>
+  <span><b>224 × 168</b> network input</span>
+  <span><b>10</b> classes</span>
+  <span><b>MobileNet-v2</b> 2.25 M parameters</span>
+</div>
+
+<div class="results" aria-label="Key results">
+  <div><strong>92.7%</strong><span>test accuracy on 1,559 photos (random split)</span></div>
+  <div><strong>98.9%</strong><span>correct class among the top three</span></div>
+  <div><strong>9.8 MB</strong><span>the complete iPhone app, with the network inside</span></div>
+  <div><strong>100%</strong><span>agreement of the generated C++ with MATLAB</span></div>
+</div>
+
+<ol class="steps">
+  <li><strong>Prepare Data</strong>: read the labels, resize the photos, and split them (<code>Part1_PrepareData.m</code>).</li>
+  <li><strong>Fine-Tune MobileNet-v2</strong>: train with augmentation, test, look at the errors with a confusion chart and Grad-CAM, and save everything (<code>Part2_TrainMobileNet.m</code>).</li>
+  <li><strong>Generate C++ Code</strong>: convert the function that reads a photo into C++ and verify it against MATLAB (<code>Part3_GenerateCode.m</code>).</li>
+  <li><strong>Build the Mobile App</strong>: put the generated code in an Xcode project with a small SwiftUI app (iOS) (<code>iosApp</code> folder).</li>
+  <li><strong>Run on a Phone</strong>: sign the app with a free Apple ID, install it, and compare it with MATLAB.</li>
+</ol>
+
+<div class="req">
+  <p><b>Products:</b> MATLAB R2026b, Deep Learning Toolbox, Deep Learning Toolbox Model for MobileNet-v2 Network (support package from the Add-On Explorer), Statistics and Machine Learning Toolbox, MATLAB Coder, and MATLAB Coder Interface for Deep Learning. Embedded Coder was installed on the reference machine. No Image Processing Toolbox is needed.</p>
+  <p><b>Computer and phone:</b> a Mac with Xcode (the reference run used Xcode 27.2), an iPhone connected by cable with <b>Developer Mode</b> turned on, and a free Apple ID. No paid Apple Developer account is needed; a free account installs an app that stops working after 7 days. About 5 GB of free disk space.</p>
+  <p><b>Training computer:</b> the reference run used an Apple-silicon Mac, CPU only. No GPU is needed, and none was used.</p>
+</div>
+
+<div class="callout">
+  <p><strong>Data license.</strong> The photos come from the Paddy Doctor data set. Its page offers no license, so the photos are not part of this tutorial, and this folder is not published. Download the data yourself and check the terms of use before you use it for anything other than learning.</p>
+</div>
+</section>
+
+<h2 id="step-1"><span class="num">1</span>Prepare Data</h2>
+<p>The <strong>Paddy Doctor</strong> data set has 10,407 labeled photos of rice plants taken in the field, in 10 classes: nine diseases and healthy plants (<em>normal</em>). Download the training data from Kaggle (<a href="https://www.kaggle.com/competitions/paddy-disease-classification">paddy-disease-classification</a>), and unzip it into <code>data/raw/paddy-disease-classification</code>, so that the folder contains <code>train.csv</code> and the folder <code>train_images</code>.</p>
+<p><code>train.csv</code> lists one photo per row: its name, its disease, the rice variety, and the age of the plant in days.</p>
+
+<pre class="code"><code>labelsTable = readtable(fullfile(dataFolder,"train.csv"),TextType="string");
+classNames = sort(unique(labelsTable.label));
+labels = categorical(labelsTable.label,classNames);</code></pre>
+<figure>
+  <div class="plate"><img src="images/photos-per-class.png" alt="Number of photos per class" loading="lazy"></div>
+  <figcaption>The classes are not balanced: <em>normal</em> and <em>blast</em> have the most photos, and some diseases have only a few hundred.</figcaption>
+</figure>
+<figure>
+  <div class="plate"><img src="images/photo-per-class.png" alt="One photo of each of the 10 classes" loading="lazy"></div>
+  <figcaption>One photo of each class. Some diseases are easy to see; for others, the signs are small spots that are only a few pixels wide.</figcaption>
+</figure>
+<p>The photos are 640 pixels high and 480 pixels wide (portrait). To keep the proportions, every photo is resized to <strong>224 × 168 pixels</strong>, which MobileNet-v2 accepts because it ends in global average pooling. The images are kept as <code>uint8</code>. Then the photos are split at random into 70% training, 15% validation, and 15% test, with the same share of every class in each set.</p>
+<pre class="code"><code>imageSize = [224 168];
+X(:,:,:,k) = imresize(imread(file),imageSize);</code></pre>
+<pre class="out">        Set          Photos
+    ____________    ______
+    "Training"        7286
+    "Validation"      1562
+    "Test"            1559</pre>
+<div class="callout">
+  <p><strong>A caution about this split.</strong> The photos come from a few rice varieties and plant ages, and photos of the same variety and age look alike. A random split puts similar photos in the training and the test set, so the test accuracy is higher than what you can expect in a field that the network has never seen. This tutorial uses the random split, which is how most published results are measured. The script also saves <code>labelsTable</code> and <code>split</code>, so you can build such a split yourself.</p>
+</div>
+
+<h2 id="step-2"><span class="num">2</span>Fine-Tune MobileNet-v2</h2>
+<p><strong>MobileNet-v2</strong> is designed for phones: it has 2.25 million learnable parameters (8.6 MB in single precision). It is trained on ImageNet, so it already knows edges, colors, and textures. <code>imagePretrainedNetwork</code> loads it and replaces its last layer with a new one that has 10 outputs. The input layer is replaced with one for 224 × 168 photos that keeps the normalization of the pretrained network (subtract 128, divide by 128).</p>
+<pre class="code"><code>net0 = imagePretrainedNetwork("mobilenetv2",NumClasses=numClasses);
+inLayer = net0.Layers(1);
+newInput = imageInputLayer([imageSize 3],Normalization=inLayer.Normalization, ...
+    Mean=mean(inLayer.Mean,[1 2]),StandardDeviation=mean(inLayer.StandardDeviation,[1 2]),Name=inLayer.Name);
+net0 = dlnetwork(replaceLayer(layerGraph(net0),inLayer.Name,newInput));</code></pre>
+<h3>Augment the Training Photos</h3>
+<p>A photo of a plant can be taken from any side, a little closer or farther, and off center. Random rotation, scaling, shifting, and flipping of the training photos teach the network to cope with this. The validation and test photos are not changed.</p>
+<figure>
+  <div class="plate"><img src="images/augmentation.png" alt="Original photos and one random augmentation of each" loading="lazy"></div>
+  <figcaption>Top row: the original photos. Bottom row: one random augmentation of each.</figcaption>
+</figure>
+<h3>Train</h3>
+<p>All layers are trained with the Adam optimizer. The learning rate follows a cosine curve from 0.0003 down to nearly zero, which settles the network at the end. Training runs for 10 epochs with mini-batches of 32. <code>OutputNetwork="best-validation"</code> returns the network from the check with the lowest validation loss, and a checkpoint is saved after every epoch, so a crash cannot lose the work.</p>
+<pre class="code"><code>options = trainingOptions("adam",MaxEpochs=10,MiniBatchSize=32,InitialLearnRate=3e-4, ...
+    LearnRateSchedule="cosine",ValidationData=dsVal,ValidationFrequency=100,Metrics="accuracy", ...
+    Shuffle="every-epoch",OutputNetwork="best-validation", ...
+    CheckpointPath=fullfile("models","checkpoints"),CheckpointFrequency=1);
+[net,trainInfo] = trainnet(dsTrain,net0,"crossentropy",options);</code></pre>
+<p>Training took <strong>50 minutes</strong> on an Apple-silicon Mac CPU. When you run the script in the MATLAB desktop, the training-progress window opens. The script also keeps <code>trainInfo</code> and plots the same curves, so you can look at them later.</p>
+<figure>
+  <div class="plate"><img src="images/training-curves.png" alt="Loss and accuracy curves of training and validation" loading="lazy"></div>
+  <figcaption>The validation accuracy rises over the first four epochs and settles at about 92%, while the training accuracy goes to nearly 100%. The gap shows that the network fits the training photos more closely than new photos.</figcaption>
+</figure>
+
+<h2 id="step-3"><span class="num">3</span>Test the Network</h2>
+<p>The test photos were not used for training or for choosing the network. Predict the class of every test photo and measure the accuracy, the macro F1 score, and the share of photos whose true class is among the three most likely ones.</p>
+<pre class="out">    Network         TestAccuracy    MacroF1    Top3Accuracy    Learnables    MemoryMB    TrainingMinutes
+    ____________    ____________    _______    ____________    __________    ________    _______________
+    "MobileNet-v2"     92.688        91.597       98.91         2.2537e+06      8.5973         50.093</pre>
+<p><strong>Recall</strong> is the share of the photos of a class that the network finds. It is between 83% and 98%:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Class</th><th class="num">Recall (%)</th><th class="num">Precision (%)</th><th class="num">F1 (%)</th><th class="num">Test photos</th></tr></thead>
+<tbody>
+<tr><td>bacterial leaf blight</td><td class="num">83.3</td><td class="num">96.8</td><td class="num">89.6</td><td class="num">72</td></tr>
+<tr><td>bacterial leaf streak</td><td class="num">93.0</td><td class="num">82.8</td><td class="num">87.6</td><td class="num">57</td></tr>
+<tr><td>bacterial panicle blight</td><td class="num">84.0</td><td class="num">100.0</td><td class="num">91.3</td><td class="num">50</td></tr>
+<tr><td>blast</td><td class="num">95.4</td><td class="num">88.9</td><td class="num">92.0</td><td class="num">260</td></tr>
+<tr><td>brown spot</td><td class="num">91.0</td><td class="num">87.3</td><td class="num">89.1</td><td class="num">144</td></tr>
+<tr><td>dead heart</td><td class="num">97.7</td><td class="num">97.2</td><td class="num">97.5</td><td class="num">217</td></tr>
+<tr><td>downy mildew</td><td class="num">91.4</td><td class="num">84.2</td><td class="num">87.6</td><td class="num">93</td></tr>
+<tr><td>hispa</td><td class="num">86.2</td><td class="num">97.6</td><td class="num">91.6</td><td class="num">239</td></tr>
+<tr><td>normal</td><td class="num">95.5</td><td class="num">95.5</td><td class="num">95.5</td><td class="num">264</td></tr>
+<tr><td>tungro</td><td class="num">95.7</td><td class="num">92.9</td><td class="num">94.3</td><td class="num">163</td></tr>
+</tbody></table></div>
+<figure class="narrow">
+  <div class="plate"><img src="images/confusion-matrix.png" alt="Confusion matrix of the test photos" loading="lazy"></div>
+  <figcaption>Confusion matrix of the test photos. Row = true class, column = predicted class. Most mistakes go to <em>blast</em> and <em>brown spot</em>.</figcaption>
+</figure>
+<figure>
+  <div class="plate"><img src="images/misclassified.png" alt="Twelve misclassified test photos" loading="lazy"></div>
+  <figcaption>Twelve test photos that the network got wrong, chosen at random. Look at them yourself and ask whether you could tell the disease from the photo.</figcaption>
+</figure>
+<h3>Look Where the Network Looks</h3>
+<p><strong>Grad-CAM</strong> shows which parts of a photo made the network choose its class: red regions had the most influence. If the heat sits on the affected plant, the network looks at the right thing. If it sits on the background, it may have found a shortcut.</p>
+<pre class="code"><code>map = gradCAM(net,single(img),classIndex);</code></pre>
+<figure>
+  <div class="plate"><img src="images/gradcam.png" alt="Six test photos with Grad-CAM heat maps" loading="lazy"></div>
+  <figcaption>Six test photos with their Grad-CAM maps. The heat usually sits on one cluster of plants, not on the whole photo. Two of the six photos were read wrongly: <em>hispa</em> as <em>normal</em>, and <em>bacterial leaf blight</em> as <em>blast</em>.</figcaption>
+</figure>
+<p>The script saves the network (<code>models/mobilenetNet.mat</code>), the training history, all results as MAT and CSV files, every figure in <code>images</code>, and a log of everything printed, so none of this has to be run twice. It also copies one example photo of each class, as the original 480 × 640 JPEG, to <code>appTestPhotos</code>, together with the answer that MATLAB gives (<code>expected.csv</code>). You use them to test the app.</p>
+
+<h2 id="step-4"><span class="num">4</span>Generate C++ Code</h2>
+<p>An iPhone app cannot run MATLAB. <strong>MATLAB Coder</strong> translates a MATLAB function, together with the network, into C++ source code that Xcode compiles with the app. Code generation starts from one function, <code>paddyClassify</code>. It takes a photo as the phone delivers it (640 × 480 pixels, RGB), resizes it to 224 × 168 pixels with <code>imresize</code> (exactly as in training), runs the network, and returns the most likely class and the 10 class probabilities.</p>
+<pre class="code"><code>function [classIndex,probabilities] = paddyClassify(photo) %#codegen
+persistent net
+if isempty(net)
+    net = coder.loadDeepLearningNetwork("mobilenetNet.mat");
+end
+x = single(imresize(photo,[224 168]));
+probabilities = predict(net,x);
+[~,classIndex] = max(probabilities);
+end</code></pre>
+<p>First run the function on 300 test photos, read from the original JPEG files at full size, as a phone would deliver them. This measures the accuracy of the <strong>whole function</strong>, including the resizing. Then build a MEX function, which is the generated C++ code packaged so that MATLAB can call it, and compare the two. <code>TargetLibrary="none"</code> produces plain C++ without any deep learning library, and <code>LargeConstantGeneration="KeepInSourceFiles"</code> puts the weights of the network into the source files.</p>
+<pre class="code"><code>mexCfg = coder.config("mex");
+mexCfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+mexCfg.LargeConstantGeneration = "KeepInSourceFiles";
+codegen -config mexCfg paddyClassify -args {zeros(640,480,3,"uint8")} -o paddyClassify_mex</code></pre>
+<pre class="out">accuracyFunction = 94.3333       % the whole function on 300 full-size test photos
+agreement = 100                  % the MEX function gives the same class for every photo
+maxDifference = 1.13e-05         % largest difference of any probability
+msPerPhotoMATLAB = 15.4
+msPerPhotoMEX = 45.9             % generic C++, one thread, on the Mac</pre>
+<p>The accuracy of 94.3% is for these 300 photos only, so it cannot be compared with the 92.7% of all 1,559 test photos. The point of this step is the 100% agreement: the generated code does the same as MATLAB. The generic C++ is slower than MATLAB, which uses an optimized math library, and it uses only one processor core.</p>
+<p>Then generate the C++ library for the iPhone, which has a 64-bit ARM processor. <code>GenCodeOnly</code> generates the source files without compiling them, and Xcode compiles them later.</p>
+<pre class="code"><code>cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.GenerateExampleMain = "DoNotGenerate";
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+cfg.LargeConstantGeneration = "KeepInSourceFiles";
+cfg.EnableOpenMP = false;
+cfg.HardwareImplementation.ProdHWDeviceType = "ARM Compatible-&gt;ARM 64-bit (LP64)";
+codegen -config cfg paddyClassify -args {zeros(640,480,3,"uint8")} -d codegen/lib -report</code></pre>
+<p>The result is 25 source and header files in <code>codegen/lib</code>, 35 MB in total. Almost all of it is one file, <code>conv2dDirectOptimizedColMajor.cpp</code>, which holds the weights of the network as numbers. The interface of the library is one function:</p>
+<pre class="code"><code>extern void paddyClassify_initialize();
+extern void paddyClassify(const unsigned char photo[921600], double *classIndex,
+                          float probabilities[10]);</code></pre>
+<div class="callout">
+  <p><strong>License of the generated code.</strong> The generated files carry a header with the license of the MATLAB that produced them. With an academic license the header says that the code is for teaching and academic research only, not for commercial use.</p>
+</div>
+
+<h2 id="step-5"><span class="num">5</span>Build the Mobile App</h2>
+<p>The <code>iosApp</code> folder holds a complete Xcode project. It has four parts:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>PaddyDoctor/Generated/</code></td><td>A copy of the 25 generated C++ files from <code>codegen/lib</code>.</td></tr>
+<tr><td><code>PaddyClassifier.mm</code>, <code>.h</code></td><td>A thin Objective-C++ wrapper. It turns a <code>UIImage</code> into the array that the generated function expects, calls it, and measures its time.</td></tr>
+<tr><td><code>ContentView.swift</code></td><td>The screen, written in SwiftUI: <strong>Take a photo</strong>, <strong>Choose a photo</strong>, ten example photos, and the result with the five most likely classes.</td></tr>
+<tr><td><code>project.yml</code></td><td>The description of the Xcode project. The tool <code>xcodegen</code> turns it into <code>PaddyDoctor.xcodeproj</code>, so that the project can be created again at any time.</td></tr>
+</tbody></table></div>
+<h3>Give the Photo to the Generated Code</h3>
+<p>The generated function wants a 640 × 480 × 3 <code>uint8</code> array in MATLAB order: the <strong>row index changes fastest</strong>, then the column, then the color. A phone photo is much larger, it can be in landscape orientation, and its pixels are stored row by row. The wrapper does three things. A landscape photo is rotated to portrait, and a photo with another shape is cropped in the center to 3:4. The photo is then scaled to 480 × 640 pixels with high-quality interpolation. Finally, the pixels are copied into MATLAB order:</p>
+<pre class="code"><code>photo[r + 640*c + 640*480*channel] = rgba[(r*480 + c)*4 + channel];</code></pre>
+<p>Two more details matter. MATLAB counts classes from 1, so the wrapper subtracts 1 from <code>classIndex</code>. The generated code keeps large arrays on the stack, so it runs on its own thread with a stack of 64 MB. The class names in the app (<code>ContentView.swift</code>) must be in the same alphabetical order as <code>classNames</code> in MATLAB.</p>
+<h3>Compile with Optimization</h3>
+<p>Without compiler optimization the generated C++ is very slow, so <code>project.yml</code> sets the optimization level to 3 for every build, also for Debug. A first build for the iPhone compiles the 35 MB file, which takes a few minutes. The finished app, with the network and the ten example photos inside, is <strong>9.8 MB</strong>.</p>
+
+<h2 id="step-6"><span class="num">6</span>Run on a Phone</h2>
+<h3>Prepare the Phone and Xcode</h3>
+<ol class="steps">
+  <li>Connect the iPhone with a cable, unlock it, and tap <strong>Trust</strong> on the question "Trust This Computer?".</li>
+  <li>On the iPhone, open <strong>Settings → Privacy &amp; Security → Developer Mode</strong>, turn it on, and restart the phone when asked. If the entry is missing, open <strong>Window → Devices and Simulators</strong> in Xcode and select the phone once.</li>
+  <li>In Xcode, open <strong>Settings → Accounts</strong>, click <strong>+</strong>, and sign in with your Apple ID. A free account is enough.</li>
+  <li>Open <code>iosApp/PaddyDoctor.xcodeproj</code>, select the target <strong>PaddyDoctor</strong>, open <strong>Signing &amp; Capabilities</strong>, and choose your name (it ends in "Personal Team") as the team. If Xcode reports that the bundle identifier is taken, change <code>com.tutorial.paddydoctor</code> to something unique.</li>
+</ol>
+<h3>Install and Start the App</h3>
+<p>Choose your iPhone as the destination at the top of the Xcode window and press <strong>Run</strong>. The first time, macOS asks whether <code>codesign</code> may use your new development certificate: enter the password of your Mac and click <strong>Always Allow</strong>. If the iPhone says that the developer is not trusted, open <strong>Settings → General → VPN &amp; Device Management</strong>, tap your Apple ID, and tap <strong>Trust</strong>. You can also build and install from the command line:</p>
+<pre class="code"><code>xcodebuild -project PaddyDoctor.xcodeproj -scheme PaddyDoctor -sdk iphoneos \
+    -destination "id=&lt;your device id&gt;" -configuration Release -allowProvisioningUpdates build
+xcrun devicectl device install app --device &lt;your device id&gt; \
+    build/Build/Products/Release-iphoneos/PaddyDoctor.app</code></pre>
+<h3>Compare with MATLAB</h3>
+<p>Tap the ten example photos at the bottom of the app one at a time. They are the photos of <code>appTestPhotos</code>. The app should give the same class as MATLAB, with a confidence that is close. Small differences of a percent or two are normal: the phone resizes the photo once before the generated code resizes it again, while MATLAB resized the original file only once.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Example photo</th><th>MATLAB reads</th><th class="num">MATLAB confidence (%)</th></tr></thead>
+<tbody>
+<tr><td>bacterial leaf blight</td><td>bacterial leaf blight</td><td class="num">96.1</td></tr>
+<tr><td>bacterial leaf streak</td><td>bacterial leaf streak</td><td class="num">100.0</td></tr>
+<tr><td>bacterial panicle blight</td><td>bacterial panicle blight</td><td class="num">98.8</td></tr>
+<tr><td>blast</td><td>blast</td><td class="num">99.9</td></tr>
+<tr><td>brown spot</td><td>brown spot</td><td class="num">99.0</td></tr>
+<tr><td>dead heart</td><td>dead heart</td><td class="num">95.7</td></tr>
+<tr><td>downy mildew</td><td>downy mildew</td><td class="num">91.3</td></tr>
+<tr><td>hispa</td><td>hispa</td><td class="num">99.6</td></tr>
+<tr><td>normal</td><td>normal</td><td class="num">99.9</td></tr>
+<tr><td>tungro</td><td>tungro</td><td class="num">95.6</td></tr>
+</tbody></table></div>
+<figure>
+  <div class="plate" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.6rem;background:#000">
+    <img src="images/app-screen-1.png" alt="The app reads a photo as bacterial leaf blight, 96.6% sure, 122 ms" loading="lazy">
+    <img src="images/app-screen-2.png" alt="The app reads a photo as bacterial panicle blight, 98.7% sure, 114 ms" loading="lazy">
+    <img src="images/app-screen-3.png" alt="The app reads a photo as normal, 99.9% sure, 109 ms" loading="lazy">
+  </div>
+  <figcaption>The app on an iPhone 17 Pro. It shows the photo, the class, the confidence, the five most likely classes, and the time of the generated code: 122 ms, 114 ms, and 109 ms for these three photos. The confidences (96.6%, 98.7%, 99.9%) are close to what MATLAB gave for the same example photos (96.1%, 98.8%, 99.9%).</figcaption>
+</figure>
+<p>Then tap <strong>Take a photo</strong>, allow the camera when iOS asks, and photograph a rice plant, or a photo on a screen or a printout. Hold the phone upright, so that the photo is in portrait orientation like the training photos. The app shows the class, the confidence, the five most likely classes, and the time that the generated code took on the phone.</p>
+<div class="callout">
+  <p><strong>What was measured and what was not.</strong> The app was installed and run on an iPhone 17 Pro, and it classifies photos from the library, the ten example photos, and the camera. The three screenshots above show 109–122 ms per photo for the generated code on the phone. That is from three photos, not a benchmark: run more photos and look at the spread. The <strong>accuracy of the app on your own photos was not measured</strong>, because it depends on your photos. Photos taken with the camera of a phone differ from the data set photos (light, distance, focus), so expect a lower accuracy than 92.7%.</p>
+  <p><strong>Things to keep in mind.</strong> The network has no "not a plant" class: a photo of anything else still gets one of the ten labels, so the confidence is not a guarantee. A free Apple ID installs an app that expires after 7 days, and you install it again from Xcode. The network was trained on photos of plants in the field, so it is a screening aid, not a diagnosis by a plant pathologist.</p>
+</div>
+
+<h3>Use the Same Code on Android</h3>
+<p>The generated C++ does not depend on iOS, so an Android app can use it. This tutorial does not build or test an Android app, so treat the following as a plan, not a recipe that was run:</p>
+<ol class="steps">
+  <li>Create an Android Studio project with native C++ support, and add the files from <code>codegen/lib</code> with a <code>CMakeLists.txt</code>. Build for the <code>arm64-v8a</code> ABI with the NDK, and turn on compiler optimization.</li>
+  <li>Write a small JNI function. It receives the photo from a <code>Bitmap</code>, does what <code>PaddyClassifier.mm</code> does (rotate a landscape photo to portrait, crop to 3:4, scale to 480 × 640 pixels, and copy the pixels in MATLAB order, with the row index changing fastest), calls <code>paddyClassify</code>, and returns the class index and the 10 probabilities.</li>
+  <li>Build the screen in Kotlin (for example with Jetpack Compose), with the camera or the photo picker of Android in place of the SwiftUI screen.</li>
+  <li>Keep the rules that cost time on iOS: MATLAB counts classes from 1, the class names must be in the order of <code>classNames</code>, and the generated code needs a thread with a large stack (64 MB was used on iOS).</li>
+</ol>
+
+<h2 id="next">Next Steps</h2>
+<ul>
+  <li><strong>Measure honestly:</strong> split the data by rice variety and plant age, retrain, and compare. The gap to the random split tells you what to expect in a new field.</li>
+  <li><strong>Make the network smaller and faster:</strong> prune MobileNet-v2 with Taylor pruning and fine-tune it. Quantization to int8 was not applied in this tutorial.</li>
+  <li><strong>Use the whole phone:</strong> the generated C++ uses one core. Compile it with OpenMP, or export the network to ONNX and use Core ML to run it on the Neural Engine, and compare the time per photo.</li>
+  <li><strong>Add a "not a plant" class,</strong> for example with photos of other things, so the app can say that there is nothing to read.</li>
+  <li><strong>Build the Android app:</strong> follow the plan at the end of Step 6, and compare the time per photo with the iPhone.</li>
+  <li><strong>Use the same code on a Raspberry Pi 5:</strong> the generated C++ is plain 64-bit ARM code without any library, so it should compile there, too.</li>
+</ul>
+
+<h3>See Also</h3>
+<p class="seealso"><code>imagePretrainedNetwork</code> · <code>trainnet</code> · <code>trainingOptions</code> · <code>imageDataAugmenter</code> · <code>minibatchpredict</code> · <code>confusionchart</code> · <code>gradCAM</code> · <code>codegen</code> · <code>coder.config</code> · <code>coder.DeepLearningConfig</code> · <code>coder.loadDeepLearningNetwork</code></p>
+
+<footer>Results from a full run on MATLAB R2026b on an Apple-silicon Mac (CPU only) and an iPhone 17 Pro. Data: the Paddy Doctor data set (license not stated). This is an independent tutorial and is not affiliated with MathWorks or Apple Inc. MATLAB is a registered trademark of The MathWorks, Inc.; iPhone and Xcode are trademarks of Apple Inc.</footer>
+
+</main>
+</div>
+</body>
+</html>

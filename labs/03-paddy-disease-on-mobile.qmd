@@ -1,0 +1,351 @@
+# Lab 3 — Classifying Rice Leaf Diseases on a Mobile Phone with MATLAB
+
+::: {.callout-important title="What you will build"}
+A mobile app that reads the disease of a rice (paddy) plant from a photo. You take a photo with the phone camera, or pick one from the photo library, and the app tells which of 10 classes it is (9 diseases or healthy), how sure it is, and how long the network took. You fine-tune a pretrained **MobileNet-v2** in MATLAB, generate C++ code for it with MATLAB Coder, and run it in an app on the phone, with no MATLAB, no internet connection, and no server. The reference app of this lab is built for **iPhone (iOS)**. The generated C++ code is plain 64-bit ARM code, so it can also be used in an Android app, which is described at the end of Step 6 but was not built or tested here.
+:::
+
+::: {.callout-tip title="Get the code"}
+All scripts, helper functions, and the Xcode project for iOS are in the project folder [`matlab/projects/paddy-disease-on-mobile`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/paddy-disease-on-mobile). The photos are **not** included: the data set needs a free Kaggle account, and its page offers no license, so check the terms of use before you use it for anything other than learning. Download [paddy-disease-classification](https://www.kaggle.com/competitions/paddy-disease-classification) and unzip it into `data/raw/paddy-disease-classification` in the project folder. The folder must contain `train.csv` and the folder `train_images`.
+:::
+
+## Why this problem?
+
+Rice feeds about half of the world, and its diseases (blast, brown spot, bacterial blight, tungro, and others) can destroy a large share of a harvest when they are found late. Farmers and extension workers often have only a phone and no expert nearby. A network that runs **on the phone** works in a field without a mobile signal, answers in about a tenth of a second, and keeps the photos on the device.
+
+### Problem statement
+
+Build a mobile phone app that reads a photo of a rice plant and reports one of ten classes with a confidence: nine diseases or healthy plants (*normal*).
+
+What makes it harder than it sounds:
+
+- **Small signs:** for some diseases, the signs are small spots that are only a few pixels wide in the photo.
+- **Similar photos:** photos of the same rice variety and plant age look alike, so a random split of the data makes the test accuracy higher than what you would see in a new field.
+- **Unbalanced classes:** some diseases have only a few hundred photos.
+- **A phone, not a board:** the model must be small, and the code must run inside a phone app (in this lab, an iOS app that you build with Xcode).
+- **Faithful deployment:** the generated C++ must give the same answers as the model that you validated in MATLAB.
+
+## Learning objectives
+
+By the end of this lab, you should be able to:
+
+1. prepare an image data set with labels, resizing, and a stratified split;
+2. fine-tune a pretrained network (transfer learning) with augmentation, and read the training curves;
+3. evaluate a classifier with the confusion chart, the recall of each class, and Grad-CAM, and explain why a random split is optimistic;
+4. generate C++ code for a function that includes the resizing of the photo, and verify it against MATLAB;
+5. put generated C++ code in a phone app project (here: Xcode for iOS), call it from the app, and give it a photo in the order that MATLAB expects;
+6. install the app on a phone (here: an iPhone, with a free Apple ID), compare it with MATLAB, and describe how the same code is used in an Android app.
+
+## Requirements
+
+**Software**
+
+- MATLAB R2026b
+- Deep Learning Toolbox
+- Deep Learning Toolbox Model for MobileNet-v2 Network (support package, from the Add-On Explorer)
+- Statistics and Machine Learning Toolbox
+- MATLAB Coder
+- MATLAB Coder Interface for Deep Learning
+- Xcode on a Mac, for the iOS app (the reference run used Xcode 27.2)
+- For Android: Android Studio with the NDK (not used in the reference run)
+- Optional: `xcodegen` (`brew install xcodegen`), which creates the Xcode project from `project.yml`
+
+No Image Processing Toolbox is needed.
+
+**Hardware**
+
+- A Mac with several CPU cores and about 5 GB of free disk space. No GPU is needed; none was used.
+- A phone. The reference run used an iPhone (iOS) connected by cable, with **Developer Mode** turned on, and a free Apple ID. A free account installs an app that stops working after 7 days. An Android phone with USB debugging turned on works the same way for the Android route.
+
+**Estimated time:** one session for Steps 1–3 (the training takes about 50 minutes), and one session for Steps 4–6.
+
+## Our approach: fine-tune a phone-sized network and run its C++ code in an app
+
+MobileNet-v2 is designed for phones: it has 2.25 million learnable parameters (8.6 MB in single precision). It was trained on 1.2 million everyday photos, so it already knows edges, colors, and textures, and fine-tuning it on the rice photos needs only 10 epochs. MATLAB Coder turns the network, together with the resizing of the photo, into plain C++ with no library, and Xcode compiles it into the app.
+
+| Step | Script or folder | What it does |
+|---|---|---|
+| 1 | `Part1_PrepareData.m` | Read the labels, resize the photos to 224 × 168, and split them 70 / 15 / 15 |
+| 2 | `Part2_TrainMobileNet.m` | Fine-tune MobileNet-v2 with augmentation |
+| 3 | `Part2_TrainMobileNet.m` | Test it, look at the errors and at Grad-CAM, and save everything |
+| 4 | `Part3_GenerateCode.m` | Generate C++ code for the function that reads a photo, and verify it against MATLAB |
+| 5 | `iosApp/` | The iOS project: the generated code, an Objective-C++ wrapper, and a SwiftUI app |
+| 6 | (Xcode) | Sign the app with a free Apple ID, install it on an iPhone, and compare it with MATLAB; then see how to use the same code on Android |
+
+## Step 1 — Prepare the data
+
+The **Paddy Doctor** data set has 10,407 labeled photos of rice plants taken in the field, in 10 classes. `train.csv` lists one photo per row: its name, its disease, the rice variety, and the age of the plant in days.
+
+```{.matlab}
+labelsTable = readtable(fullfile(dataFolder,"train.csv"),TextType="string");
+classNames = sort(unique(labelsTable.label));
+labels = categorical(labelsTable.label,classNames);
+```
+
+![The classes are not balanced: *normal* and *blast* have the most photos, and some diseases have only a few hundred.](../matlab/projects/paddy-disease-on-mobile/images/photos-per-class.png){#fig-lab3-counts width=70%}
+
+![One photo of each class. Some diseases are easy to see; for others, the signs are small spots that are only a few pixels wide.](../matlab/projects/paddy-disease-on-mobile/images/photo-per-class.png){#fig-lab3-classes width=100%}
+
+The photos are 640 pixels high and 480 pixels wide (portrait). To keep the proportions, every photo is resized to **224 × 168 pixels**, which MobileNet-v2 accepts because it ends in global average pooling. The images are kept as `uint8`. Then the photos are split at random into 70% training, 15% validation, and 15% test, with the same share of every class in each set.
+
+```{.matlab}
+imageSize = [224 168];
+X(:,:,:,k) = imresize(imread(file),imageSize);
+```
+
+```
+        Set          Photos
+    ____________    ______
+    "Training"        7286
+    "Validation"      1562
+    "Test"            1559
+```
+
+## Step 2 — Fine-tune MobileNet-v2
+
+`imagePretrainedNetwork` loads MobileNet-v2 and replaces its last layer with a new one that has 10 outputs. The input layer is replaced with one for 224 × 168 photos that keeps the normalization of the pretrained network (subtract 128, divide by 128).
+
+```{.matlab}
+net0 = imagePretrainedNetwork("mobilenetv2",NumClasses=numClasses);
+inLayer = net0.Layers(1);
+newInput = imageInputLayer([imageSize 3],Normalization=inLayer.Normalization, ...
+    Mean=mean(inLayer.Mean,[1 2]),StandardDeviation=mean(inLayer.StandardDeviation,[1 2]),Name=inLayer.Name);
+net0 = dlnetwork(replaceLayer(layerGraph(net0),inLayer.Name,newInput));
+```
+
+### Augment the training photos
+
+A photo of a plant can be taken from any side, a little closer or farther, and off center. Random rotation, scaling, shifting, and flipping of the training photos teach the network to cope with this. The validation and test photos are not changed.
+
+![Top row: the original photos. Bottom row: one random augmentation of each.](../matlab/projects/paddy-disease-on-mobile/images/augmentation.png){#fig-lab3-aug width=100%}
+
+### Train
+
+All layers are trained with the Adam optimizer. The learning rate follows a cosine curve from 0.0003 down to nearly zero, which settles the network at the end. Training runs for 10 epochs with mini-batches of 32. `OutputNetwork="best-validation"` returns the network from the check with the lowest validation loss, and a checkpoint is saved after every epoch, so a crash cannot lose the work.
+
+```{.matlab}
+options = trainingOptions("adam",MaxEpochs=10,MiniBatchSize=32,InitialLearnRate=3e-4, ...
+    LearnRateSchedule="cosine",ValidationData=dsVal,ValidationFrequency=100,Metrics="accuracy", ...
+    Shuffle="every-epoch",OutputNetwork="best-validation", ...
+    CheckpointPath=fullfile("models","checkpoints"),CheckpointFrequency=1);
+[net,trainInfo] = trainnet(dsTrain,net0,"crossentropy",options);
+```
+
+Training took **50 minutes** on an Apple-silicon Mac CPU. In the MATLAB desktop, the training-progress window opens. The script also keeps `trainInfo` and plots the same curves.
+
+![The validation accuracy rises over the first four epochs and settles at about 92%, while the training accuracy goes to nearly 100%. The gap shows that the network fits the training photos more closely than new photos.](../matlab/projects/paddy-disease-on-mobile/images/training-curves.png){#fig-lab3-curves width=100%}
+
+## Step 3 — Test the network and look at the errors
+
+The test photos were not used for training or for choosing the network. Predict the class of every test photo and measure the accuracy, the macro F1 score, and the share of photos whose true class is among the three most likely ones.
+
+```
+    Network         TestAccuracy    MacroF1    Top3Accuracy    Learnables    MemoryMB    TrainingMinutes
+    ____________    ____________    _______    ____________    __________    ________    _______________
+    "MobileNet-v2"     92.688        91.597       98.91         2.2537e+06      8.5973         50.093
+```
+
+**Recall** is the share of the photos of a class that the network finds:
+
+| Class | Recall (%) | Precision (%) | F1 (%) | Test photos |
+|---|--:|--:|--:|--:|
+| bacterial leaf blight | 83.3 | 96.8 | 89.6 | 72 |
+| bacterial leaf streak | 93.0 | 82.8 | 87.6 | 57 |
+| bacterial panicle blight | 84.0 | 100.0 | 91.3 | 50 |
+| blast | 95.4 | 88.9 | 92.0 | 260 |
+| brown spot | 91.0 | 87.3 | 89.1 | 144 |
+| dead heart | 97.7 | 97.2 | 97.5 | 217 |
+| downy mildew | 91.4 | 84.2 | 87.6 | 93 |
+| hispa | 86.2 | 97.6 | 91.6 | 239 |
+| normal | 95.5 | 95.5 | 95.5 | 264 |
+| tungro | 95.7 | 92.9 | 94.3 | 163 |
+
+![Confusion matrix of the test photos. Row = true class, column = predicted class. Most mistakes go to *blast* and *brown spot*.](../matlab/projects/paddy-disease-on-mobile/images/confusion-matrix.png){#fig-lab3-confusion width=80%}
+
+![Twelve test photos that the network got wrong, chosen at random. Look at them yourself and ask whether you could tell the disease from the photo.](../matlab/projects/paddy-disease-on-mobile/images/misclassified.png){#fig-lab3-wrong width=100%}
+
+### Look where the network looks
+
+**Grad-CAM** shows which parts of a photo made the network choose its class: red regions had the most influence. If the heat sits on the affected plant, the network looks at the right thing. If it sits on the background, it may have found a shortcut.
+
+```{.matlab}
+map = gradCAM(net,single(img),classIndex);
+```
+
+![Six test photos with their Grad-CAM maps. The heat usually sits on one cluster of plants, not on the whole photo. Two of the six photos were read wrongly: *hispa* as *normal*, and *bacterial leaf blight* as *blast*.](../matlab/projects/paddy-disease-on-mobile/images/gradcam.png){#fig-lab3-gradcam width=100%}
+
+The script saves the network, the training history, all results as MAT and CSV files, every figure, and a log of everything printed, so none of this has to be run twice. It also copies one example photo of each class, as the original 480 × 640 JPEG, to `appTestPhotos`, together with the answer that MATLAB gives (`expected.csv`). You use them to test the app.
+
+## Step 4 — Generate C++ code
+
+A phone app cannot run MATLAB. **MATLAB Coder** translates a MATLAB function, together with the network, into C++ source code that the build tool of the phone compiles with the app (Xcode for iOS, the Android NDK for Android). Code generation starts from one function, `paddyClassify`. It takes a photo as the phone delivers it (640 × 480 pixels, RGB), resizes it to 224 × 168 pixels with `imresize` (exactly as in training), runs the network, and returns the most likely class and the 10 class probabilities.
+
+```{.matlab}
+function [classIndex,probabilities] = paddyClassify(photo) %#codegen
+persistent net
+if isempty(net)
+    net = coder.loadDeepLearningNetwork("mobilenetNet.mat");
+end
+x = single(imresize(photo,[224 168]));
+probabilities = predict(net,x);
+[~,classIndex] = max(probabilities);
+end
+```
+
+First run the function on 300 test photos, read from the original JPEG files at full size, as a phone would deliver them. This measures the accuracy of the **whole function**, including the resizing. Then build a MEX function, which is the generated C++ code packaged so that MATLAB can call it, and compare the two. `TargetLibrary="none"` produces plain C++ without any deep learning library, and `LargeConstantGeneration="KeepInSourceFiles"` puts the weights of the network into the source files.
+
+```{.matlab}
+mexCfg = coder.config("mex");
+mexCfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+mexCfg.LargeConstantGeneration = "KeepInSourceFiles";
+codegen -config mexCfg paddyClassify -args {zeros(640,480,3,"uint8")} -o paddyClassify_mex
+```
+
+```
+accuracyFunction = 94.3333       % the whole function on 300 full-size test photos
+agreement = 100                  % the MEX function gives the same class for every photo
+maxDifference = 1.13e-05         % largest difference of any probability
+msPerPhotoMATLAB = 15.4
+msPerPhotoMEX = 45.9             % generic C++, one thread, on the Mac
+```
+
+The accuracy of 94.3% is for these 300 photos only, so it cannot be compared with the 92.7% of all 1,559 test photos. The point of this step is the 100% agreement: the generated code does the same as MATLAB. The generic C++ is slower than MATLAB, which uses an optimized math library, and it uses only one processor core.
+
+Then generate the C++ library for a phone. Current iPhones and Android phones have 64-bit ARM processors, so the same generated code fits both. `GenCodeOnly` generates the source files without compiling them, and the build of the app compiles them later.
+
+```{.matlab}
+cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.GenerateExampleMain = "DoNotGenerate";
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+cfg.LargeConstantGeneration = "KeepInSourceFiles";
+cfg.EnableOpenMP = false;
+cfg.HardwareImplementation.ProdHWDeviceType = "ARM Compatible->ARM 64-bit (LP64)";
+codegen -config cfg paddyClassify -args {zeros(640,480,3,"uint8")} -d codegen/lib -report
+```
+
+The result is 25 source and header files in `codegen/lib`, 35 MB in total. Almost all of it is one file, `conv2dDirectOptimizedColMajor.cpp`, which holds the weights of the network as numbers. The interface of the library is one function:
+
+```{.cpp}
+extern void paddyClassify_initialize();
+extern void paddyClassify(const unsigned char photo[921600], double *classIndex,
+                          float probabilities[10]);
+```
+
+::: {.callout-note title="License of the generated code"}
+The generated files carry a header with the license of the MATLAB that produced them. With an academic license the header says that the code is for teaching and academic research only, not for commercial use.
+:::
+
+## Step 5 — Build the mobile app
+
+This lab builds the app for iOS. The `iosApp` folder holds a complete Xcode project:
+
+| File | What it does |
+|---|---|
+| `PaddyDoctor/Generated/` | The generated C++ files. Copy the files from `codegen/lib` here (see the `README.txt` in the folder). |
+| `PaddyClassifier.mm`, `.h` | A thin Objective-C++ wrapper. It turns a `UIImage` into the array that the generated function expects, calls it, and measures its time. |
+| `ContentView.swift` | The screen, written in SwiftUI: **Take a photo**, **Choose a photo**, ten example photos, and the result with the five most likely classes. |
+| `project.yml` | The description of the Xcode project. The tool `xcodegen` turns it into `PaddyDoctor.xcodeproj`, so the project can be created again at any time. |
+
+### Give the photo to the generated code
+
+The generated function wants a 640 × 480 × 3 `uint8` array in MATLAB order: the **row index changes fastest**, then the column, then the color. A phone photo is much larger, it can be in landscape orientation, and its pixels are stored row by row. The wrapper does three things. A landscape photo is rotated to portrait, and a photo with another shape is cropped in the center to 3:4. The photo is then scaled to 480 × 640 pixels with high-quality interpolation. Finally, the pixels are copied into MATLAB order:
+
+```{.cpp}
+photo[r + 640*c + 640*480*channel] = rgba[(r*480 + c)*4 + channel];
+```
+
+Two more details matter. MATLAB counts classes from 1, so the wrapper subtracts 1 from `classIndex`. The generated code keeps large arrays on the stack, so it runs on its own thread with a stack of 64 MB. The class names in the app (`ContentView.swift`) must be in the same alphabetical order as `classNames` in MATLAB.
+
+### Compile with optimization
+
+Without compiler optimization the generated C++ is very slow, so `project.yml` sets the optimization level to 3 for every build, also for Debug. A first iOS build compiles the 35 MB file, which takes a few minutes. The finished app, with the network and the ten example photos inside, is **9.8 MB**.
+
+## Step 6 — Run on a phone
+
+This section uses an iPhone. The Android route follows at the end of the step.
+
+### Prepare the iPhone and Xcode
+
+1. Connect the iPhone with a cable, unlock it, and tap **Trust** on the question "Trust This Computer?".
+2. On the iPhone, open **Settings → Privacy & Security → Developer Mode**, turn it on, and restart the phone when asked. If the entry is missing, open **Window → Devices and Simulators** in Xcode and select the phone once.
+3. In Xcode, open **Settings → Accounts**, click **+**, and sign in with your Apple ID. A free account is enough.
+4. Open `iosApp/PaddyDoctor.xcodeproj`, select the target **PaddyDoctor**, open **Signing & Capabilities**, and choose your name (it ends in "Personal Team") as the team. If Xcode reports that the bundle identifier is taken, change `com.tutorial.paddydoctor` to something unique.
+
+### Install and start the app
+
+Choose your iPhone as the destination at the top of the Xcode window and press **Run**. The first time, macOS asks whether `codesign` may use your new development certificate: enter the password of your Mac and click **Always Allow**. If the iPhone says that the developer is not trusted, open **Settings → General → VPN & Device Management**, tap your Apple ID, and tap **Trust**. You can also build and install from the command line:
+
+```bash
+xcodebuild -project PaddyDoctor.xcodeproj -scheme PaddyDoctor -sdk iphoneos \
+    -destination "id=<your device id>" -configuration Release -allowProvisioningUpdates build
+xcrun devicectl device install app --device <your device id> \
+    build/Build/Products/Release-iphoneos/PaddyDoctor.app
+```
+
+### Compare with MATLAB
+
+Tap the ten example photos at the bottom of the app one at a time. They are the photos of `appTestPhotos`. The app should give the same class as MATLAB, with a confidence that is close. Small differences of a percent or two are normal: the phone resizes the photo once before the generated code resizes it again, while MATLAB resized the original file only once.
+
+| Example photo | MATLAB reads | MATLAB confidence (%) |
+|---|---|--:|
+| bacterial leaf blight | bacterial leaf blight | 96.1 |
+| bacterial leaf streak | bacterial leaf streak | 100.0 |
+| bacterial panicle blight | bacterial panicle blight | 98.8 |
+| blast | blast | 99.9 |
+| brown spot | brown spot | 99.0 |
+| dead heart | dead heart | 95.7 |
+| downy mildew | downy mildew | 91.3 |
+| hispa | hispa | 99.6 |
+| normal | normal | 99.9 |
+| tungro | tungro | 95.6 |
+
+![The app on an iPhone 17 Pro, reading three example photos: bacterial leaf blight (96.6%, 122 ms), bacterial panicle blight (98.7%, 114 ms), and normal (99.9%, 109 ms). MATLAB gave 96.1%, 98.8%, and 99.9% for the same photos.](../matlab/projects/paddy-disease-on-mobile/images/app-screen-1.png){#fig-lab3-app1 width=30%} ![](../matlab/projects/paddy-disease-on-mobile/images/app-screen-2.png){#fig-lab3-app2 width=30%} ![](../matlab/projects/paddy-disease-on-mobile/images/app-screen-3.png){#fig-lab3-app3 width=30%}
+
+Then tap **Take a photo**, allow the camera when iOS asks, and photograph a rice plant, or a photo on a screen or a printout. Hold the phone upright, so that the photo is in portrait orientation like the training photos. The app shows the class, the confidence, the five most likely classes, and the time that the generated code took on the phone.
+
+::: {.callout-warning title="What was measured and what was not"}
+The app was installed and run on an iPhone 17 Pro, and it classifies photos from the library, the ten example photos, and the camera. The three screenshots above show 109–122 ms per photo for the generated code on the phone. That is from three photos, not a benchmark: run more photos and look at the spread. The **accuracy of the app on your own photos was not measured**, because it depends on your photos. Photos taken with the camera of a phone differ from the data set photos (light, distance, focus), so expect a lower accuracy than 92.7%.
+:::
+
+::: {.callout-warning title="Things to keep in mind"}
+The network has no "not a plant" class: a photo of anything else still gets one of the ten labels, so the confidence is not a guarantee. A free Apple ID installs an app that expires after 7 days, and you install it again from Xcode. The network was trained on photos of plants in the field, so it is a screening aid, not a diagnosis by a plant pathologist.
+:::
+
+### Use the same code on Android
+
+The generated C++ does not depend on iOS, so an Android app can use it. This lab does not build or test an Android app, so treat the following as a plan, not a recipe that was run:
+
+1. Create an Android Studio project with native C++ support, and add the files from `codegen/lib` with a `CMakeLists.txt`. Build for the `arm64-v8a` ABI with the NDK, and turn on compiler optimization.
+2. Write a small JNI function. It receives the photo from a `Bitmap`, does what `PaddyClassifier.mm` does (rotate a landscape photo to portrait, crop to 3:4, scale to 480 × 640 pixels, and copy the pixels in MATLAB order, with the row index changing fastest), calls `paddyClassify`, and returns the class index and the 10 probabilities.
+3. Build the screen in Kotlin (for example with Jetpack Compose), with the camera or the photo picker of Android in place of the SwiftUI screen.
+4. Keep the rules that cost time on iOS: MATLAB counts classes from 1, the class names must be in the order of `classNames`, and the generated code needs a thread with a large stack (64 MB was used on iOS).
+
+Compare the result with `appTestPhotos/expected.csv`, as on the iPhone.
+
+## Results summary
+
+| Quantity | Reference result |
+|---|---|
+| Test accuracy (1,559 test photos, random split) | **92.7%** |
+| Macro F1 / top-3 accuracy | **91.6%** / **98.9%** |
+| Recall per class | 83% (bacterial leaf blight) to 98% (dead heart) |
+| Parameters / memory (single precision) | 2.25 million / **8.6 MB** |
+| Training time (10 epochs, Mac CPU) | 50 minutes |
+| Whole function on 300 full-size test photos (MATLAB) | **94.3%** |
+| MATLAB versus generated code (MEX) | same class for 100% of photos, probabilities within 1.1e-5 |
+| The iPhone app, with the network inside | **9.8 MB** |
+| Time per photo on the iPhone 17 Pro (3 photos) | **109–122 ms** |
+| Accuracy on photos from the iPhone camera | not measured here |
+
+## Extension challenge
+
+Measure honestly: split the data by rice variety and plant age, train again, and compare the accuracy with the random split. Then photograph rice plants (or printed data set photos) with the camera of the app, and record the class that it gives. The gap between the three numbers tells you what to expect in a new field.
+
+## Where to go next
+
+- **Make the network smaller and faster:** prune MobileNet-v2 with Taylor pruning and fine-tune it. Quantization to int8 was not applied in this lab.
+- **Use the whole phone:** the generated C++ uses one core. Compile it with OpenMP, or export the network to ONNX and use Core ML to run it on the Neural Engine, and compare the time per photo.
+- **Add a "not a plant" class,** for example with photos of other things, so that the app can say that there is nothing to read.
+- **Build the Android app:** follow the plan at the end of Step 6, and compare the time per photo with the iPhone.
+- **Use the same code on a Raspberry Pi 5:** the generated C++ is plain 64-bit ARM code without any library, so it should compile there, too.

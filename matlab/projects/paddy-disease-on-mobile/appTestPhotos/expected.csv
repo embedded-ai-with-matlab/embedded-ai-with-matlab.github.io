@@ -1,0 +1,11 @@
+File,TrueClass,MATLABReads,MATLABConfidence
+appTestPhotos/bacterial_leaf_blight_103702.jpg,bacterial_leaf_blight,bacterial_leaf_blight,96.0978240966797
+appTestPhotos/bacterial_leaf_streak_101786.jpg,bacterial_leaf_streak,bacterial_leaf_streak,99.9986877441406
+appTestPhotos/bacterial_panicle_blight_104636.jpg,bacterial_panicle_blight,bacterial_panicle_blight,98.7566986083984
+appTestPhotos/blast_101057.jpg,blast,blast,99.8671035766602
+appTestPhotos/brown_spot_100863.jpg,brown_spot,brown_spot,99.0468215942383
+appTestPhotos/dead_heart_102750.jpg,dead_heart,dead_heart,95.7412872314453
+appTestPhotos/downy_mildew_110270.jpg,downy_mildew,downy_mildew,91.2704315185547
+appTestPhotos/hispa_100813.jpg,hispa,hispa,99.5967407226562
+appTestPhotos/normal_100007.jpg,normal,normal,99.9220123291016
+appTestPhotos/tungro_102663.jpg,tungro,tungro,95.6143035888672

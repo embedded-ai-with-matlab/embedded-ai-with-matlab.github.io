@@ -44,6 +44,7 @@ book:
         - labs/weekly-lab-plan.qmd
         - labs/01-vibration-severity-monitor.qmd
         - labs/02-digit-recognition-on-raspberry-pi.qmd
+        - labs/03-paddy-disease-on-mobile.qmd
         - labs/lab-template.qmd
     - references.qmd
 
