@@ -81,7 +81,6 @@ splitCounts = table(["Training";"Validation";"Test"],[sum(split==1);sum(split==2
 XTrain = X(:,:,:,split==1); labelsTrain = labels(split==1);
 XVal = X(:,:,:,split==2); labelsVal = labels(split==2);
 XTest = X(:,:,:,split==3); labelsTest = labels(split==3);
-%[text] **A caution about this split.** The photos come from a few rice varieties and plant ages, and photos of the same variety and age look alike. A random split puts similar photos in the training and test sets, so the test accuracy is higher than the accuracy you can expect on fields that the network has never seen. This tutorial uses the random split, which is how most published results are measured, so keep this in mind when you compare numbers.
 %%
 %[text] ## Save the Prepared Data
 %[text] `labelsTable` (with the file names, varieties, and ages) and `split` are saved too, so that later scripts can find the original photo of any test photo.

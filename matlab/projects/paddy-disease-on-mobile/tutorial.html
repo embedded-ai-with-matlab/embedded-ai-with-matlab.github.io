@@ -356,10 +356,6 @@ X(:,:,:,k) = imresize(imread(file),imageSize);</code></pre>
     "Training"        7286
     "Validation"      1562
     "Test"            1559</pre>
-<div class="callout">
-  <p><strong>A caution about this split.</strong> The photos come from a few rice varieties and plant ages, and photos of the same variety and age look alike. A random split puts similar photos in the training and the test set, so the test accuracy is higher than what you can expect in a field that the network has never seen. This tutorial uses the random split, which is how most published results are measured. The script also saves <code>labelsTable</code> and <code>split</code>, so you can build such a split yourself.</p>
-</div>
-
 <h2 id="step-2"><span class="num">2</span>Fine-Tune MobileNet-v2</h2>
 <p><strong>MobileNet-v2</strong> is designed for phones: it has 2.25 million learnable parameters (8.6 MB in single precision). It is trained on ImageNet, so it already knows edges, colors, and textures. <code>imagePretrainedNetwork</code> loads it and replaces its last layer with a new one that has 10 outputs. The input layer is replaced with one for 224 × 168 photos that keeps the normalization of the pretrained network (subtract 128, divide by 128).</p>
 <pre class="code"><code>net0 = imagePretrainedNetwork("mobilenetv2",NumClasses=numClasses);
