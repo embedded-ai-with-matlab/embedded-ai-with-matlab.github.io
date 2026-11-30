@@ -5,7 +5,7 @@ A mobile app that reads the disease of a rice (paddy) plant from a photo. You ta
 :::
 
 ::: {.callout-tip title="Get the code"}
-All scripts, helper functions, and the Xcode project for iOS are in the project folder [`matlab/projects/paddy-disease-on-mobile`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/paddy-disease-on-mobile). The photos are **not** included: the data set needs a free Kaggle account, and its page offers no license, so check the terms of use before you use it for anything other than learning. Download [paddy-disease-classification](https://www.kaggle.com/competitions/paddy-disease-classification) and unzip it into `data/raw/paddy-disease-classification` in the project folder. The folder must contain `train.csv` and the folder `train_images`.
+All scripts, helper functions, and the Xcode project for iOS are in the project folder [`matlab/projects/paddy-disease-on-mobile`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/paddy-disease-on-mobile). The same tutorial is also available as a standalone repository: [`samy101/embedded-ai-with-matlab`](https://github.com/samy101/embedded-ai-with-matlab), in the folder `04-paddy-disease-on-mobile`. The photos are **not** included: the data set needs a free Kaggle account, and its page offers no license, so check the terms of use before you use it for anything other than learning. Download [paddy-disease-classification](https://www.kaggle.com/competitions/paddy-disease-classification) and unzip it into `data/raw/paddy-disease-classification` in the project folder. The folder must contain `train.csv` and the folder `train_images`.
 :::
 
 ## Why this problem?
