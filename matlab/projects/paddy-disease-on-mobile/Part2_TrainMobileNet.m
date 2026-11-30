@@ -51,6 +51,11 @@ summary(net0)
 s0 = networkSummary(net0);
 fprintf("MobileNet-v2: %d layers, %.2f million learnables, %.1f MB of parameters\n",numel(net0.Layers),s0.NumLearnables/1e6,s0.MemoryKB/1024)
 %%
+%[text] ## Look at the Network
+%[text] MobileNet-v2 has 153 layers, too many to draw one by one. `plotMobileNetBlocks` draws the pretrained part as one box and shows the new last layers separately. The bold outlines mark the two parts that were replaced: the input layer and the classifier. For a layer-by-layer view, use `analyzeNetwork(net0)`.
+fig = plotMobileNetBlocks(net0,[imageSize 3],"MobileNet-v2 for 10 paddy classes");
+saveFigure(fig,"architecture")
+%%
 %[text] ## Fine-Tune the Network
 %[text] All layers are trained, with a small learning rate that adjusts the pretrained weights gently. The learning rate follows a cosine curve from 0.0003 down to nearly zero, which settles the network at the end. Training runs for 10 epochs. `OutputNetwork="best-validation"` returns the network from the check with the lowest validation loss. A checkpoint is saved after every epoch, so a crash cannot lose the work.
 if ~isfolder(fullfile("models","checkpoints")), mkdir(fullfile("models","checkpoints")), end

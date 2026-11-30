@@ -112,6 +112,21 @@ newInput = imageInputLayer([imageSize 3],Normalization=inLayer.Normalization, ..
 net0 = dlnetwork(replaceLayer(layerGraph(net0),inLayer.Name,newInput));
 ```
 
+### Look at the network
+
+MobileNet-v2 has 153 layers, too many to draw one by one. The helper `plotMobileNetBlocks` therefore draws the pretrained part as one box and shows the new last layers separately. Below each box are its output size and its number of learnable parameters. The bold outlines mark the two parts that you replaced, the input layer and the classifier. For a layer-by-layer view, use `analyzeNetwork(net0)`.
+
+```{.matlab}
+plotMobileNetBlocks(net0,[imageSize 3],"MobileNet-v2 for 10 paddy classes");
+```
+
+![The pretrained MobileNet-v2 turns the 224 × 168 photo into 1280 numbers. Only the new fully connected layer, with 12.8 thousand parameters, turns them into 10 class scores.](../matlab/projects/paddy-disease-on-mobile/images/architecture.png){#fig-lab3-arch width=100%}
+
+- **MobileNet-v2 is the feature extractor.** It contains the first convolution, 17 bottleneck blocks, and the last convolution. Along the way, the photo shrinks from 224 × 168 to 7 × 6 while the number of channels grows to 1280. Early blocks respond to small details such as spots, late blocks to the shape of the whole leaf.
+- **It is built to be cheap.** A bottleneck block widens the channels with a 1 × 1 convolution, filters each channel separately with a 3 × 3 depthwise convolution, and narrows the channels with a second 1 × 1 convolution. This needs far fewer multiplications than a normal 3 × 3 convolution, which is why the whole network has only 2.25 million parameters.
+- **Global average pooling** averages each of the 1280 channels over the 7 × 6 positions, so every photo ends up as a list of 1280 numbers.
+- **The new classifier** is the only part that starts from random weights: a fully connected layer with 10 outputs, followed by softmax, which turns the 10 numbers into probabilities that sum to 1.
+
 ### Augment the training photos
 
 A photo of a plant can be taken from any side, a little closer or farther, and off center. Random rotation, scaling, shifting, and flipping of the training photos teach the network to cope with this. The validation and test photos are not changed.
