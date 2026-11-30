@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recognize Voice Commands on Any Device</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: documentation-example style: sticky step index, one 70ch reading column, Arial type, grey code and output boxes, blue links. */
+:root {
+  --ink: #212121;
+  --ink-soft: #5f6368;
+  --paper: #ffffff;
+  --panel: #f5f5f5;
+  --rule: #d9d9d9;
+  --trace: #0076a8;          /* link and step-marker blue */
+  --trace-soft: #e5f1f6;
+  --amber: #c45400;          /* orange accent: strings, callouts */
+  --code-bg: #f5f5f5;
+  --out-bg: #ffffff;
+  --plate: #ffffff;
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-body: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: Menlo, Monaco, Consolas, "Courier New", monospace;
+  --step-0: 0.82rem;
+  --step-1: 1rem;
+  --step-2: 1.2rem;
+  --step-3: 1.5rem;
+  --step-4: 2.1rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+    --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+    --plate: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+  --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+  --plate: #ffffff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.62;
+}
+a { color: var(--trace); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; border-radius: 2px; }
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+
+/* Step index */
+nav.index {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  align-self: start;
+  font-size: var(--step-0);
+  border-left: 1px solid var(--rule);
+  padding-left: 1rem;
+}
+nav.index p {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 0 0 0.6rem;
+}
+nav.index ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+nav.index a { color: var(--ink-soft); text-decoration: none; display: block; }
+nav.index a:hover { color: var(--trace); }
+nav.index .n { font-family: var(--font-mono); color: var(--trace); margin-right: 0.4rem; }
+
+main { min-width: 0; max-width: 46rem; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--trace);
+  letter-spacing: 0.04em;
+  margin: 0 0 0.6rem;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--step-4);
+  line-height: 1.12;
+  margin: 0 0 1.2rem;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-3);
+  line-height: 1.2;
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+  text-wrap: balance;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+h2 .num {
+  font-family: var(--font-mono);
+  font-size: var(--step-1);
+  font-weight: 500;
+  color: var(--paper);
+  background: var(--trace);
+  border-radius: 3px;
+  padding: 0.05rem 0.45rem;
+  flex: none;
+}
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-2);
+  margin: 2.2rem 0 0.6rem;
+  text-wrap: balance;
+}
+p, li { max-width: 68ch; }
+.lede { font-size: 1.08rem; color: var(--ink); }
+
+/* Board spec strip */
+.spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+  border-block: 1px solid var(--rule);
+  padding-block: 0.7rem;
+  margin: 1.6rem 0;
+}
+.spec b { color: var(--ink); font-weight: 500; }
+
+/* Key results */
+.results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 1.8rem 0;
+}
+.results div { background: var(--panel); padding: 0.9rem 1rem; min-width: 0; }
+.results strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.results span { font-size: var(--step-0); color: var(--ink-soft); }
+
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: 0.3rem; }
+.steps code { font-size: 0.85em; }
+
+.req {
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 1rem 1.2rem;
+  font-size: 0.92rem;
+  margin: 1.6rem 0;
+}
+.req p { margin: 0.2rem 0; }
+.req b { font-weight: 600; }
+
+/* Code and output */
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 0.08em 0.3em; border-radius: 3px; }
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.code { background: var(--code-bg); border: 1px solid var(--rule); }
+pre.out {
+  background: var(--out-bg);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--trace);
+  color: var(--ink-soft);
+}
+.c { color: var(--ink-soft); font-style: italic; }
+.k { color: var(--trace); }
+.s { color: var(--amber); }
+
+/* Figures */
+figure { margin: 1.4rem 0; }
+figure .plate {
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+figure img { display: block; width: 100%; height: auto; max-width: 100%; }
+figure.narrow .plate { max-width: 34rem; }
+figcaption { font-size: var(--step-0); color: var(--ink-soft); margin-top: 0.45rem; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 600; color: var(--ink-soft); border-bottom-color: var(--ink-soft); }
+td.num, th.num { text-align: right; }
+tr.best td { font-weight: 600; }
+
+.callout {
+  border-left: 3px solid var(--amber);
+  background: var(--panel);
+  padding: 0.8rem 1.1rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.4rem 0;
+}
+.callout p { margin: 0.3rem 0; }
+
+.seealso { font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.9; }
+.seealso code { background: var(--code-bg); }
+ol.refs { padding-left: 1.6rem; font-size: 0.92rem; }
+ol.refs li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: var(--step-0); color: var(--ink-soft); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.index { position: static; border-left: 0; padding-left: 0; border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+  nav.index ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  h1 { font-size: 1.85rem; }
+  nav.index ol { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PDF / print */
+@page { size: A4; margin: 16mm 15mm 18mm; }
+@media print {
+  :root { --paper: #ffffff; --panel: #f5f5f5; --code-bg: #f5f5f5; }
+  body { font-size: 10.5pt; }
+  .shell { display: block; padding: 0; max-width: none; }
+  nav.index { display: none; }
+  main { max-width: none; }
+  h2 { break-before: page; margin-top: 0; border-top: 0; }
+  h2.keep { break-before: auto; margin-top: 2rem; }
+  h3 { break-after: avoid; }
+  figure, pre, .table-wrap, .results, .callout { break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--ink); }
+}
+.led { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--led); margin-right: 0.45em; vertical-align: 0.02em; box-shadow: 0 0 0 1px var(--rule); }
+td:has(> .led) { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="index" aria-label="Steps">
+  <p>On this page</p>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#step-1"><span class="n">1</span>Prepare data</a></li>
+    <li><a href="#step-2"><span class="n">2</span>Compute spectrograms</a></li>
+    <li><a href="#step-3"><span class="n">3</span>Train the network</a></li>
+    <li><a href="#step-4"><span class="n">4</span>Test the network</a></li>
+    <li><a href="#step-5"><span class="n">5</span>Generate C++ code</a></li>
+    <li><a href="#step-6"><span class="n">6</span>Build and run the program</a></li>
+    <li><a href="#step-7"><span class="n">7</span>Run on your device</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</nav>
+
+<main>
+<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial</p>
+<h1>Recognize Voice Commands on Any Device with a Network Trained in MATLAB</h1>
+
+<section id="overview">
+<p class="lede">This example shows how to train a small convolutional neural network in MATLAB® to recognize ten spoken commands (<em>yes, no, up, down, left, right, on, off, stop, go</em>), generate C++ code for the whole recognition with MATLAB Coder™, and run that code in a small program on a computer or a board. The program listens to one second of sound and prints the word it heard, how sure it is, and how long it took. The network and the spectrogram computation are plain C++ code. No MATLAB, no internet connection, and no deep learning library are needed on the device.</p>
+
+<p>Because the generated code does not depend on any hardware, the same files run on a Mac, on a Linux PC, on a Raspberry Pi, and in an app on a phone. Only a small program around them changes: it gets the sound from a file or a microphone, calls one function, and shows or uses the answer. This tutorial builds and tests that program on a computer. Step 7 shows what changes for a board.</p>
+
+<div class="spec" aria-label="Setup">
+  <span><b>Speech Commands</b> v0.01</span>
+  <span><b>28,420</b> clips used</span>
+  <span><b>49 × 40</b> network input</span>
+  <span><b>12</b> classes</span>
+  <span><b>56,844</b> parameters</span>
+</div>
+
+<div class="results" aria-label="Key results">
+  <div><strong>91.1%</strong><span>test accuracy on 3,081 clips of speakers not seen in training</span></div>
+  <div><strong>222 KB</strong><span>memory for the parameters (single precision)</span></div>
+  <div><strong>100%</strong><span>agreement of the generated C++ with MATLAB</span></div>
+  <div><strong>~2 ms</strong><span>per clip for the C++ program on one core of an Apple-silicon Mac (2.0 to 5.7 ms)</span></div>
+</div>
+
+<ol class="steps">
+  <li><strong>Prepare Data</strong>: choose the classes, split the clips with the official lists, and add a silence class (<code>Part1_PrepareData.m</code>).</li>
+  <li><strong>Compute Spectrograms</strong>: turn every one-second clip into a 49 × 40 log-mel spectrogram with your own function (<code>helpers/logMelSpectrogram.m</code>).</li>
+  <li><strong>Train the Network</strong>: train a small CNN with augmentation (<code>Part2_TrainAndTest.m</code>).</li>
+  <li><strong>Test the Network</strong>: measure accuracy, recall per class, and look at the confusion chart.</li>
+  <li><strong>Generate C++ Code</strong>: convert the function that goes from sound to word into C++ and verify it against MATLAB (<code>Part3_GenerateCode.m</code>).</li>
+  <li><strong>Build and Run the Program</strong>: compile the generated code with a small <code>main.cpp</code> and run it on test clips (<code>deploy</code> folder).</li>
+  <li><strong>Run on Your Device</strong>: copy the program to a board, feed it from a microphone, and act on the word.</li>
+</ol>
+
+<div class="req">
+  <p><b>Products:</b> MATLAB R2026b, Deep Learning Toolbox, Statistics and Machine Learning Toolbox, MATLAB Coder, and MATLAB Coder Interface for Deep Learning. Audio Toolbox is <b>not</b> needed: the spectrogram is computed by a short function that uses only base MATLAB.</p>
+  <p><b>Computer:</b> a Mac, Linux PC, or Windows PC. The reference run used an Apple-silicon Mac, CPU only. No GPU is needed, and none was used. Training takes about 5 minutes.</p>
+  <p><b>For the program:</b> a C++ compiler (<code>g++</code> or <code>clang++</code>) and <code>make</code>. About 3 GB of free disk space for the data set.</p>
+</div>
+
+<div class="callout">
+  <p><strong>Data license.</strong> The clips come from the Speech Commands data set v0.01 (64,727 one-second clips, collected by crowdsourcing), which is licensed under Creative Commons Attribution 4.0 (CC BY 4.0). Cite: P. Warden, <em>Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition</em>, 2018 (arXiv:1804.03209).</p>
+</div>
+</section>
+
+<h2 id="step-1"><span class="num">1</span>Prepare Data</h2>
+<p>Download <a href="https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_v0.01.tar.gz">speech_commands_v0.01.tar.gz</a> (1.4 GB) and unpack it into <code>data/raw</code>. The folder has one subfolder per word, each with one-second WAV files at 16 kHz, a folder <code>_background_noise_</code> with six longer recordings of noise, and two lists, <code>validation_list.txt</code> and <code>testing_list.txt</code>.</p>
+<p>The network gets <strong>12 classes</strong>. The ten command words are kept. All other words (cat, dog, bed, and so on) become one class <strong>unknown</strong>, and pieces of the background noise become the class <strong>silence</strong>. A voice-command device needs both, because most of what it hears is neither a command nor quiet.</p>
+<pre class="code"><code>commands = ["yes" "no" "up" "down" "left" "right" "on" "off" "stop" "go"];
+classNames = [commands "unknown" "silence"];</code></pre>
+<p>The two lists that come with the data set decide which clips are used for validation and for the test. All other clips are used for training. The lists are built so that a speaker is in only one of the three sets, which means that the test measures how the network does with <strong>voices it has never heard</strong>.</p>
+<pre class="code"><code>valList = string(splitlines(strtrim(fileread(fullfile(rawFolder,"validation_list.txt")))));
+testList = string(splitlines(strtrim(fileread(fullfile(rawFolder,"testing_list.txt")))));</code></pre>
+<p>There are many more unknown words than any single command. If all of them were kept, the network would learn to answer "unknown" too often. Only about twice as many unknown clips as clips of one command are kept, chosen at random. The silence clips are cut from the noise recordings at random positions with a random volume. The first 60% of each recording is used for training, the next 20% for validation, and the last 20% for the test, so that no piece of noise is in two sets.</p>
+<pre class="out">Kept 28420 clips: 22246 train, 3093 validation, 3081 test</pre>
+<figure>
+  <div class="plate"><img src="images/clips-per-class.png" alt="Number of clips per class in the training, validation, and test sets" loading="lazy"></div>
+  <figcaption>Every command has about 2,400 clips, split into about 1,860 for training and 250 each for validation and test. Unknown has twice as many.</figcaption>
+</figure>
+
+<h2 id="step-2"><span class="num">2</span>Compute Spectrograms</h2>
+<p>A network that classifies sound does not need the raw samples. A <strong>spectrogram</strong> shows how much energy a sound has at each frequency over time. It looks like an image, and a small image network can read it. This example uses a <strong>log-mel spectrogram</strong>:</p>
+<ul>
+  <li>The 16,000 samples are cut into 49 overlapping frames of 25 ms (400 samples), 20 ms apart.</li>
+  <li>Each frame is multiplied by a Hann window, and its Fourier transform (<code>fft</code>) gives the energy at 257 frequencies.</li>
+  <li>The energies are added up in 40 triangular bands that are spaced on the <strong>mel scale</strong>. This scale follows how we hear: narrow bands at low frequencies, wide bands at high ones.</li>
+  <li>The logarithm of each band's energy gives the loudness as we perceive it, and makes the picture less sensitive to the volume of the speaker.</li>
+</ul>
+<p>The result for one clip is a 49 × 40 matrix. The function <code>logMelSpectrogram</code> computes it with <code>fft</code>, a matrix multiplication, and <code>log</code>. Audio Toolbox has functions for this, but they are not needed, and a function that uses only base MATLAB can be converted to C++ together with the network. The same function therefore computes the spectrogram in training and on the device.</p>
+<pre class="code"><code>for k = 1:numFrames
+    frame = x((k-1)*hop + (1:frameLength)).*window;
+    spectrum = fft(frame,fftLength);
+    power = abs(spectrum(1:fftLength/2+1)).^2;
+    S(k,:) = (bank*power)';
+end
+S = log(S + single(1e-6));</code></pre>
+<p>Part 1 pads each clip with zeros to exactly one second, computes the spectrogram of all 28,420 clips (about 50 seconds), and saves them in <code>data/features.mat</code>.</p>
+<figure>
+  <div class="plate"><img src="images/spectrograms.png" alt="One log-mel spectrogram for each of the 12 classes" loading="lazy"></div>
+  <figcaption>One spectrogram per class: time on the horizontal axis (49 steps of 20 ms), mel band on the vertical axis (low to high). Each word has its own pattern, for example the two bursts of <em>stop</em>. Silence is only noise. The dark strip on the right is the zero padding of a clip that is shorter than one second.</figcaption>
+</figure>
+
+<h2 id="step-3"><span class="num">3</span>Train the Network</h2>
+<p>The network treats the spectrogram as a one-channel image of 49 × 40 pixels. Three blocks of convolution, batch normalization, and ReLU find patterns in time and frequency. Max pooling after the first two blocks halves the size, and global average pooling after the third block reduces each of the 64 filters to one number. Dropout and a fully connected layer give one score for each of the 12 classes, and softmax turns the scores into probabilities. The network has only <strong>56,844 learnable parameters</strong> (222 KB). The input layer subtracts the mean and divides by the standard deviation of the training spectrograms, and both numbers are stored in the network, so the generated code applies the same scaling.</p>
+<pre class="code"><code>layers = [
+    imageInputLayer([49 40 1],Normalization="zscore",Mean=mu,StandardDeviation=sigma)
+    convolution2dLayer(3,32,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    maxPooling2dLayer(2,Stride=2)
+    convolution2dLayer(3,64,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    maxPooling2dLayer(2,Stride=2)
+    convolution2dLayer(3,64,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    globalAveragePooling2dLayer
+    dropoutLayer(0.3)
+    fullyConnectedLayer(numClasses)
+    softmaxLayer];</code></pre>
+<p>The helper <code>plotImageNetworkArchitecture</code> draws each layer as a box. The color shows the layer type, the height grows with the number of channels, and the output size of every layer is printed below it. The picture shows how the 49 × 40 spectrogram shrinks to 12 × 10 while the number of channels grows to 64.</p>
+<figure>
+  <div class="plate"><img src="images/architecture.png" alt="Layer diagram of the voice command network" loading="lazy"></div>
+  <figcaption>The voice-command network with the output size of every layer.</figcaption>
+</figure>
+<p>People do not say a word at exactly the same moment or at the same volume. During training, every spectrogram is therefore <strong>augmented</strong>: it is shifted by up to 4 time steps (80 ms), and its loudness is changed by adding a random constant to the log spectrogram. The validation and test spectrograms are not changed. The network is trained with the Adam optimizer for 20 epochs with a cosine learning rate that starts at 0.002, and <code>OutputNetwork="best-validation"</code> returns the network from the check with the lowest validation loss.</p>
+<pre class="code"><code>options = trainingOptions("adam",MaxEpochs=20,MiniBatchSize=128,InitialLearnRate=2e-3, ...
+    LearnRateSchedule="cosine",ValidationData=dsVal,ValidationFrequency=100,Metrics="accuracy", ...
+    Shuffle="every-epoch",OutputNetwork="best-validation");
+[net,trainInfo] = trainnet(dsTrain,net0,"crossentropy",options);</code></pre>
+<p>Training took <strong>4.7 minutes</strong> on an Apple-silicon Mac CPU.</p>
+<figure>
+  <div class="plate"><img src="images/training-curves.png" alt="Loss and accuracy curves of training and validation" loading="lazy"></div>
+  <figcaption>The validation accuracy rises over the first 10 epochs and settles at about 90%. The training accuracy is a little higher, so the network does not overfit much.</figcaption>
+</figure>
+
+<h2 id="step-4"><span class="num">4</span>Test the Network</h2>
+<p>The test clips were not used for training or for choosing the network, and they come from speakers who are not in the training set. Predict the class of every test clip:</p>
+<pre class="out">Test accuracy 91.1%, macro F1 91.4</pre>
+<p><strong>Recall</strong> is the share of the clips of a word that the network finds. <strong>Precision</strong> is the share of the answers "this word" that are right.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Class</th><th class="num">Recall (%)</th><th class="num">Precision (%)</th><th class="num">F1 (%)</th><th class="num">Test clips</th></tr></thead>
+<tbody>
+<tr><td>yes</td><td class="num">92.2</td><td class="num">96.3</td><td class="num">94.2</td><td class="num">256</td></tr>
+<tr><td>no</td><td class="num">88.1</td><td class="num">89.5</td><td class="num">88.8</td><td class="num">252</td></tr>
+<tr><td>up</td><td class="num">95.6</td><td class="num">90.9</td><td class="num">93.2</td><td class="num">272</td></tr>
+<tr><td>down</td><td class="num">87.0</td><td class="num">89.8</td><td class="num">88.4</td><td class="num">253</td></tr>
+<tr><td>left</td><td class="num">93.6</td><td class="num">88.7</td><td class="num">91.1</td><td class="num">267</td></tr>
+<tr><td>right</td><td class="num">90.3</td><td class="num">92.5</td><td class="num">91.4</td><td class="num">259</td></tr>
+<tr><td>on</td><td class="num">93.9</td><td class="num">93.1</td><td class="num">93.5</td><td class="num">246</td></tr>
+<tr><td>off</td><td class="num">93.1</td><td class="num">94.6</td><td class="num">93.8</td><td class="num">262</td></tr>
+<tr><td>stop</td><td class="num">95.6</td><td class="num">95.2</td><td class="num">95.4</td><td class="num">249</td></tr>
+<tr><td>go</td><td class="num">81.3</td><td class="num">79.7</td><td class="num">80.5</td><td class="num">251</td></tr>
+<tr><td>unknown</td><td class="num">86.6</td><td class="num">87.6</td><td class="num">87.1</td><td class="num">514</td></tr>
+<tr><td>silence</td><td class="num">100.0</td><td class="num">99.2</td><td class="num">99.6</td><td class="num">257</td></tr>
+</tbody></table></div>
+<p>Silence is found every time, because noise looks very different from speech. The weakest word is <em>go</em> with a recall of 81%. The confusion chart shows that it is mixed up with <em>no</em>, <em>down</em>, <em>left</em>, and the unknown words.</p>
+<figure class="narrow">
+  <div class="plate"><img src="images/confusion-matrix.png" alt="Confusion matrix of the test clips" loading="lazy"></div>
+  <figcaption>Confusion matrix of the test clips. Row = true word, column = predicted word. The numbers on the right show the recall of each row.</figcaption>
+</figure>
+
+<h2 id="step-5"><span class="num">5</span>Generate C++ Code</h2>
+<p>A small device cannot run MATLAB, so the recognition is converted to C++ with <strong>MATLAB Coder</strong>. The function to convert is <code>codegen/voiceClassify.m</code>. It takes the 16,000 samples of one second of sound, computes the spectrogram, runs the network, and returns the most likely class and the 12 probabilities. Because the spectrogram is part of the function, the program on the device needs nothing but the raw samples.</p>
+<pre class="code"><code>function [classIndex,probabilities] = voiceClassify(audio) %#codegen
+persistent net
+if isempty(net)
+    net = coder.loadDeepLearningNetwork("voiceNet.mat");
+end
+spectrogram = logMelSpectrogram(audio);
+probabilities = predict(net,spectrogram);
+[~,classIndex] = max(probabilities);
+end</code></pre>
+<p>First check the conversion. A <strong>MEX function</strong> is the generated C++ code packaged so that MATLAB can call it. <code>TargetLibrary="none"</code> means that the code uses no deep learning library; the weights of the network are written into the source files. Run 300 test clips through the MATLAB function and through the MEX function and compare:</p>
+<pre class="code"><code>mexCfg = coder.config("mex");
+mexCfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+mexCfg.LargeConstantGeneration = "KeepInSourceFiles";
+codegen -config mexCfg voiceClassify -args {zeros(16000,1,"single")} -o voiceClassify_mex</code></pre>
+<pre class="out">agreement =  100
+maxDifference = 2.1458e-06</pre>
+<p>The generated code gives the same class for all 300 clips, and its probabilities differ from MATLAB's by at most 2·10<sup>-6</sup>. The whole function (spectrogram and network, from the original WAV files) is right for 87.7% of these 300 clips. This is lower than 91.1% because the 300 clips contain no silence, and silence is the class that is found best.</p>
+<p>Now generate the code for the device: source files for a static library, without a <code>main</code> function. The code is generated for a 64-bit processor with the same integer sizes as the Raspberry Pi 5 (ARM, "LP64"). A 64-bit Linux PC, a Mac, and an Android phone use the same sizes, so the files can be compiled on all of them. OpenMP (multi-threading) is switched off to keep the code simple.</p>
+<pre class="code"><code>cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.GenerateExampleMain = "DoNotGenerate";
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+cfg.LargeConstantGeneration = "KeepInSourceFiles";
+cfg.EnableOpenMP = false;
+cfg.HardwareImplementation.ProdHWDeviceType = "ARM Compatible->ARM 64-bit (LP64)";
+codegen -config cfg voiceClassify -args {zeros(16000,1,"single")} -d codegen/lib</code></pre>
+<p>The result is <strong>30 files</strong> (14 <code>.cpp</code> and 16 <code>.h</code>) with 1.06 MB of source code. Almost all of it is the weights of the network. The interface is one function:</p>
+<pre class="code"><code>extern void voiceClassify(const float audio[16000], double *classIndex, float probabilities[12]);</code></pre>
+<p>Call <code>voiceClassify_initialize()</code> once before the first call. <code>classIndex</code> counts from 1, as in MATLAB, and its order is the order of <code>classNames</code>. The part 3 script also saves 11 test clips as WAV files in <code>testClips</code>, together with the answers of the MATLAB function in <code>expected.csv</code>.</p>
+
+<h2 id="step-6"><span class="num">6</span>Build and Run the Program</h2>
+<p>The <code>deploy</code> folder has two files that you write once for every kind of device: <code>main.cpp</code> and a <code>Makefile</code>. <code>main.cpp</code> reads one second of 16-bit sound from a WAV file, or from the standard input if you give it a <code>-</code>, scales the samples to the range −1 to 1, calls <code>voiceClassify</code>, and prints one line: the word, the probability, and the time in milliseconds. Sound from the standard input makes it easy to feed the program from any recorder.</p>
+<pre class="code"><code>voiceClassify_initialize();
+double classIndex;
+float probabilities[12];
+voiceClassify(audio, &amp;classIndex, probabilities);
+int k = (int)classIndex - 1;   // MATLAB counts from 1
+printf("%s %.3f %.1f\n", kClassNames[k], probabilities[k], ms);</code></pre>
+<p>The Makefile compiles <code>main.cpp</code> together with the generated <code>.cpp</code> files. It needs only a C++ compiler:</p>
+<pre class="code"><code>cd deploy
+make
+./voice ../testClips/yes_272.wav</code></pre>
+<pre class="out">yes 0.851 5.7</pre>
+<p>The build takes less than 2 seconds, and the program is 304 KB. Run all 11 test clips and compare the word with the answer of the MATLAB function:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Clip</th><th>Spoken word</th><th>MATLAB</th><th>C++ program (word, probability)</th></tr></thead>
+<tbody>
+<tr><td>yes_272.wav</td><td>yes</td><td>yes</td><td>yes 0.851</td></tr>
+<tr><td>no_102.wav</td><td>no</td><td>no</td><td>no 0.997</td></tr>
+<tr><td>up_244.wav</td><td>up</td><td>up</td><td>up 0.934</td></tr>
+<tr><td>down_10.wav</td><td>down</td><td>down</td><td>down 0.997</td></tr>
+<tr><td>left_71.wav</td><td>left</td><td>left</td><td>left 0.595</td></tr>
+<tr><td>right_178.wav</td><td>right</td><td>right</td><td>right 0.968</td></tr>
+<tr><td>on_152.wav</td><td>on</td><td>on</td><td>on 0.967</td></tr>
+<tr><td>off_126.wav</td><td>off</td><td>off</td><td>off 0.961</td></tr>
+<tr><td>stop_211.wav</td><td>stop</td><td>stop</td><td>stop 0.998</td></tr>
+<tr><td>go_43.wav</td><td>go</td><td>unknown</td><td>unknown 0.480</td></tr>
+<tr><td>unknown_1.wav</td><td>unknown</td><td>unknown</td><td>unknown 0.544</td></tr>
+</tbody></table></div>
+<p>All 11 answers are the same as in MATLAB, including one real mistake: the word <em>go</em> is heard as <em>unknown</em>. Every run is a new process, and the time is measured for its first call, which also loads the network. On one core of an Apple-silicon Mac the 11 runs took between 2.0 and 5.7 ms. Sound from the standard input gives the same result, because the program does not care where the samples come from. Skip the 44-byte header of the WAV file and feed the samples to the program:</p>
+<pre class="code"><code>tail -c +45 ../testClips/yes_272.wav | ./voice -</code></pre>
+<pre class="out">yes 0.851 1.9</pre>
+
+<h2 id="step-7"><span class="num">7</span>Run on Your Device</h2>
+<p>Everything above ran on the computer where the code was generated. To run on another device, a Raspberry Pi 5, another Linux board, or a second computer, you copy the same files and build them there:</p>
+<ol class="steps">
+  <li>Copy <code>codegen/lib</code> (the 30 generated files) and the <code>deploy</code> folder to the device, for example with <code>scp</code>, and edit the path <code>GEN</code> at the top of the Makefile if you put the files somewhere else.</li>
+  <li>Install a C++ compiler if the device has none (on Raspberry Pi OS: <code>sudo apt install build-essential</code>), and run <code>make</code>.</li>
+  <li>Run <code>./voice</code> on the test clips and compare the words with the table in Step 6. The words should be the same, because the code is the same.</li>
+  <li>Connect a microphone and feed the program from a recorder that writes 16 kHz, 16-bit, mono samples to its output. On Linux with ALSA, <code>arecord</code> does this.</li>
+</ol>
+<pre class="code"><code>arecord -q -f S16_LE -r 16000 -c 1 -d 1 -t raw | ./voice -</code></pre>
+<p>To act on a word, for example to switch an LED, read the first word of the line that the program prints and let a small script call whatever your device offers. The program itself stays the same.</p>
+<div class="callout">
+  <p><strong>What was tested.</strong> Steps 1 to 6 were run on an Apple-silicon Mac. The program was built there and gave the same answers as MATLAB. The commands for another device in this step, including the microphone command, were <strong>not run</strong> for this tutorial. The time per clip on a board and the accuracy with a microphone have not been measured.</p>
+</div>
+
+<h2 id="next">Next Steps</h2>
+<ul>
+  <li><strong>Measure with a microphone:</strong> record your own voice, and the voices of others, in a quiet room and in a noisy one. The test clips are clean recordings, so expect a lower accuracy.</li>
+  <li><strong>Make the network smaller:</strong> prune the network and quantize it to int8 (see the vibration tutorials), and compare the accuracy and the time per clip.</li>
+  <li><strong>Listen continuously:</strong> keep the last second of sound in a buffer, classify it every 100 ms, and act only when the same word is heard in several results in a row.</li>
+  <li><strong>Change the vocabulary:</strong> the data set has 35 words. Pick your own ten, and add a class for a noise that your device often hears.</li>
+  <li><strong>Add a "wake word":</strong> let the network wait for one word, for example <em>marvin</em>, before it listens for commands.</li>
+</ul>
+
+<h3>See Also</h3>
+<p class="seealso"><code>fft</code> · <code>audioread</code> · <code>trainnet</code> · <code>trainingOptions</code> · <code>confusionchart</code> · <code>codegen</code> · <code>coder.config</code> · <code>coder.DeepLearningConfig</code> · <code>coder.loadDeepLearningNetwork</code></p>
+
+<footer>Results from a full run on MATLAB R2026b on an Apple-silicon Mac (CPU only). Data: the Speech Commands data set v0.01, CC BY 4.0. This is an independent tutorial and is not affiliated with MathWorks. MATLAB is a registered trademark of The MathWorks, Inc.</footer>
+
+</main>
+</div>
+</body>
+</html>

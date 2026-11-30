@@ -1,0 +1,12 @@
+file,trueWord,matlabAnswer
+yes_272.wav,yes,yes
+no_102.wav,no,no
+up_244.wav,up,up
+down_10.wav,down,down
+left_71.wav,left,left
+right_178.wav,right,right
+on_152.wav,on,on
+off_126.wav,off,off
+stop_211.wav,stop,stop
+go_43.wav,go,unknown
+unknown_1.wav,unknown,unknown

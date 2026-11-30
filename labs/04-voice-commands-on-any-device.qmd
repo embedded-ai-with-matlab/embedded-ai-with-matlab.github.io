@@ -1,0 +1,349 @@
+# Lab 4 — Recognizing Voice Commands on Any Device with MATLAB
+
+::: {.callout-important title="What you will build"}
+A small program that listens to one second of sound and tells which of ten spoken commands it heard (*yes, no, up, down, left, right, on, off, stop, go*), or whether the sound was another word (*unknown*) or only noise (*silence*). It also prints how sure it is and how long it took. You train a small convolutional neural network (CNN) in MATLAB on spectrograms of the **Speech Commands** data set, generate C++ code for the whole recognition (the spectrogram and the network) with MATLAB Coder, and build that code with a plain C++ compiler. The generated code uses no library and nothing that belongs to one kind of hardware, so the same files run on a computer, a Raspberry Pi, or in a phone app. In this lab, the program is built and tested on a Mac. A microphone or a board is not needed for Steps 1–6.
+:::
+
+::: {.callout-tip title="Get the code"}
+All scripts, helper functions, and the program for the device are in the project folder [`matlab/projects/voice-commands-on-any-device`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/voice-commands-on-any-device). The same tutorial is also available as a standalone repository: [`samy101/embedded-ai-with-matlab`](https://github.com/samy101/embedded-ai-with-matlab), in the folder `05-voice-commands-on-any-device`. The sound clips are **not** included. Download [speech_commands_v0.01.tar.gz](https://storage.googleapis.com/download.tensorflow.org/data/speech_commands_v0.01.tar.gz) (1.4 GB) and unpack it into `data/raw` in the project folder. The data set is licensed under Creative Commons Attribution 4.0 (CC BY 4.0). Cite: P. Warden, *Speech Commands: A Dataset for Limited-Vocabulary Speech Recognition*, 2018 (arXiv:1804.03209).
+:::
+
+## Why this problem?
+
+Many devices have no screen and no keyboard, or are used with dirty or busy hands: a machine in a workshop, a light switch, a wheelchair, a tool in a field. A few spoken words are often the simplest way to control them. A network that runs **on the device** works without a network connection, answers in a few milliseconds, and keeps the sound of the room on the device instead of sending it to a server.
+
+### Problem statement
+
+Build a program that reads one second of sound and reports one of twelve classes with a confidence: ten command words, *unknown*, or *silence*.
+
+What makes it harder than it sounds:
+
+- **Many voices:** people speak at different speeds, pitches, and volumes, so the network must work for voices that it has not heard in training.
+- **Words that sound alike:** *no* and *go*, or *up* and *off*, differ in only a short part of the sound.
+- **Everything else:** a device hears many more words that are not commands, and much more silence and noise, than commands. Without the classes *unknown* and *silence*, it would answer with a command to anything.
+- **A small device:** the network and the spectrogram must run in a few milliseconds on a small processor, with no libraries.
+- **Faithful deployment:** the generated C++ must give the same answers as the model that you validated in MATLAB.
+- **Any hardware:** the same code should work on a computer, a board, and a phone, so everything that depends on the device must be in one small place.
+
+## Learning objectives
+
+By the end of this lab, you should be able to:
+
+1. prepare a sound data set with the classes *unknown* and *silence*, and split it so that the speakers of the test set are not in the training set;
+2. compute a log-mel spectrogram with base MATLAB functions, and explain what each step does;
+3. train a small CNN on spectrograms with augmentation, and evaluate it with the confusion chart and the recall of each word;
+4. generate C++ code for a function that includes the spectrogram, and verify it against MATLAB;
+5. build the generated code with a plain C++ compiler and a small `main.cpp`, and run it on test clips;
+6. describe what changes when you run the same program on a board with a microphone.
+
+## Requirements
+
+**Software**
+
+- MATLAB R2026b
+- Deep Learning Toolbox
+- Statistics and Machine Learning Toolbox
+- MATLAB Coder
+- MATLAB Coder Interface for Deep Learning
+- A C++ compiler (`g++` or `clang++`) and `make`
+
+Audio Toolbox is **not** needed: the spectrogram is computed by a short function that uses only base MATLAB.
+
+**Hardware**
+
+- A computer with several CPU cores and about 3 GB of free disk space for the data set. No GPU is needed; none was used. The reference run used an Apple-silicon Mac.
+- Optional for Step 7: a board such as a Raspberry Pi 5 with a USB microphone. Steps 1–6 do not need them.
+
+**Estimated time:** about one hour for Steps 1–4 (the training takes 5 minutes, and the data set is 1.4 GB), and about 30 minutes for Steps 5–7.
+
+## Our approach: a small CNN on log-mel spectrograms, converted to C++ together with its spectrogram
+
+A network that classifies sound does not need the raw samples. A **spectrogram** shows how much energy a sound has at each frequency over time. It looks like an image, so a small image network can read it. The network of this lab has 56,844 parameters (222 KB). MATLAB Coder converts one function, from 16,000 audio samples to a class, into plain C++. Because the spectrogram is part of the function, the program on the device needs nothing but the raw samples.
+
+| Step | Script or folder | What it does |
+|---|---|---|
+| 1 | `Part1_PrepareData.m` | Choose the 12 classes, split the clips with the official lists, and add a silence class |
+| 2 | `Part1_PrepareData.m`, `helpers/logMelSpectrogram.m` | Compute a 49 × 40 log-mel spectrogram of every clip |
+| 3 | `Part2_TrainAndTest.m` | Train the small CNN with augmentation |
+| 4 | `Part2_TrainAndTest.m` | Test it and look at the confusion chart |
+| 5 | `Part3_GenerateCode.m` | Generate C++ code for the function from sound to word, and verify it against MATLAB |
+| 6 | `deploy/` | Build the generated code with `main.cpp` and a `Makefile`, and run it on test clips |
+| 7 | (your device) | Copy the program to a board, and feed it from a microphone |
+
+## Step 1 — Prepare the data
+
+Download the data set and unpack it into `data/raw`. The folder has one subfolder per word, each with one-second WAV files at 16 kHz, a folder `_background_noise_` with six longer recordings of noise, and two lists, `validation_list.txt` and `testing_list.txt`.
+
+The network gets **12 classes**. The ten command words are kept. All other words (*cat*, *dog*, *bed*, and so on) become one class **unknown**, and pieces of the background noise become the class **silence**.
+
+```{.matlab}
+commands = ["yes" "no" "up" "down" "left" "right" "on" "off" "stop" "go"];
+classNames = [commands "unknown" "silence"];
+```
+
+The two lists that come with the data set decide which clips are used for validation and for the test. All other clips are used for training. The lists are built so that a speaker is in only one of the three sets, which means that the test measures how the network does with **voices it has never heard**.
+
+```{.matlab}
+valList = string(splitlines(strtrim(fileread(fullfile(rawFolder,"validation_list.txt")))));
+testList = string(splitlines(strtrim(fileread(fullfile(rawFolder,"testing_list.txt")))));
+```
+
+There are many more unknown words than any single command. If all of them were kept, the network would learn to answer "unknown" too often. Only about twice as many unknown clips as clips of one command are kept, chosen at random. The silence clips are cut from the noise recordings at random positions with a random volume. The first 60% of each recording is used for training, the next 20% for validation, and the last 20% for the test, so that no piece of noise is in two sets.
+
+```
+Kept 28420 clips: 22246 train, 3093 validation, 3081 test
+```
+
+![Every command has about 2,400 clips, split into about 1,860 for training and 250 each for validation and test. Unknown has twice as many.](../matlab/projects/voice-commands-on-any-device/images/clips-per-class.png){#fig-lab4-counts width=90%}
+
+## Step 2 — Compute spectrograms
+
+This lab uses a **log-mel spectrogram**:
+
+- The 16,000 samples are cut into 49 overlapping frames of 25 ms (400 samples), 20 ms apart.
+- Each frame is multiplied by a Hann window, and its Fourier transform (`fft`) gives the energy at 257 frequencies.
+- The energies are added up in 40 triangular bands that are spaced on the **mel scale**. This scale follows how we hear: narrow bands at low frequencies, wide bands at high ones.
+- The logarithm of each band's energy gives the loudness as we perceive it, and makes the picture less sensitive to the volume of the speaker.
+
+The result for one clip is a 49 × 40 matrix. The function `logMelSpectrogram` computes it with `fft`, a matrix multiplication, and `log`. Audio Toolbox has functions for this, but they are not needed, and a function that uses only base MATLAB can be converted to C++ together with the network. The same function therefore computes the spectrogram in training and on the device.
+
+```{.matlab}
+for k = 1:numFrames
+    frame = x((k-1)*hop + (1:frameLength)).*window;
+    spectrum = fft(frame,fftLength);
+    power = abs(spectrum(1:fftLength/2+1)).^2;
+    S(k,:) = (bank*power)';
+end
+S = log(S + single(1e-6));
+```
+
+Part 1 pads each clip with zeros to exactly one second, computes the spectrogram of all 28,420 clips (about 50 seconds), and saves them in `data/features.mat`.
+
+![One spectrogram per class: time on the horizontal axis (49 steps of 20 ms), mel band on the vertical axis (low to high). Each word has its own pattern, for example the two bursts of *stop*. Silence is only noise. The dark strip on the right is the zero padding of a clip that is shorter than one second.](../matlab/projects/voice-commands-on-any-device/images/spectrograms.png){#fig-lab4-spec width=100%}
+
+## Step 3 — Train the network
+
+The network treats the spectrogram as a one-channel image of 49 × 40 pixels. Three blocks of convolution, batch normalization, and ReLU find patterns in time and frequency. Max pooling after the first two blocks halves the size, and global average pooling after the third block reduces each of the 64 filters to one number. Dropout and a fully connected layer give one score for each of the 12 classes, and softmax turns the scores into probabilities. The input layer subtracts the mean and divides by the standard deviation of the training spectrograms, and both numbers are stored in the network, so the generated code applies the same scaling.
+
+```{.matlab}
+layers = [
+    imageInputLayer([49 40 1],Normalization="zscore",Mean=mu,StandardDeviation=sigma)
+    convolution2dLayer(3,32,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    maxPooling2dLayer(2,Stride=2)
+    convolution2dLayer(3,64,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    maxPooling2dLayer(2,Stride=2)
+    convolution2dLayer(3,64,Padding="same")
+    batchNormalizationLayer
+    reluLayer
+    globalAveragePooling2dLayer
+    dropoutLayer(0.3)
+    fullyConnectedLayer(numClasses)
+    softmaxLayer];
+```
+
+The helper `plotImageNetworkArchitecture` draws each layer as a box. The color shows the layer type, the height grows with the number of channels, and the output size of every layer is printed below it. The picture shows how the 49 × 40 spectrogram shrinks to 12 × 10 while the number of channels grows to 64. The network has only **56,844 learnable parameters** (222 KB in single precision).
+
+![The voice-command network with the output size of every layer.](../matlab/projects/voice-commands-on-any-device/images/architecture.png){#fig-lab4-arch width=100%}
+
+People do not say a word at exactly the same moment or at the same volume. During training, every spectrogram is therefore **augmented**: it is shifted by up to 4 time steps (80 ms), and its loudness is changed by adding a random constant to the log spectrogram. The validation and test spectrograms are not changed. The network is trained with the Adam optimizer for 20 epochs with a cosine learning rate that starts at 0.002, and `OutputNetwork="best-validation"` returns the network from the check with the lowest validation loss.
+
+```{.matlab}
+options = trainingOptions("adam",MaxEpochs=20,MiniBatchSize=128,InitialLearnRate=2e-3, ...
+    LearnRateSchedule="cosine",ValidationData=dsVal,ValidationFrequency=100,Metrics="accuracy", ...
+    Shuffle="every-epoch",OutputNetwork="best-validation");
+[net,trainInfo] = trainnet(dsTrain,net0,"crossentropy",options);
+```
+
+Training took **4.7 minutes** on an Apple-silicon Mac CPU.
+
+![The validation accuracy rises over the first 10 epochs and settles at about 90%. The training accuracy is a little higher, so the network does not overfit much.](../matlab/projects/voice-commands-on-any-device/images/training-curves.png){#fig-lab4-curves width=100%}
+
+## Step 4 — Test the network
+
+The test clips were not used for training or for choosing the network, and they come from speakers who are not in the training set. Predict the class of every test clip:
+
+```
+Test accuracy 91.1%, macro F1 91.4
+```
+
+**Recall** is the share of the clips of a word that the network finds. **Precision** is the share of the answers "this word" that are right.
+
+| Class | Recall (%) | Precision (%) | F1 (%) | Test clips |
+|---|---|---|---|---|
+| yes | 92.2 | 96.3 | 94.2 | 256 |
+| no | 88.1 | 89.5 | 88.8 | 252 |
+| up | 95.6 | 90.9 | 93.2 | 272 |
+| down | 87.0 | 89.8 | 88.4 | 253 |
+| left | 93.6 | 88.7 | 91.1 | 267 |
+| right | 90.3 | 92.5 | 91.4 | 259 |
+| on | 93.9 | 93.1 | 93.5 | 246 |
+| off | 93.1 | 94.6 | 93.8 | 262 |
+| stop | 95.6 | 95.2 | 95.4 | 249 |
+| go | 81.3 | 79.7 | 80.5 | 251 |
+| unknown | 86.6 | 87.6 | 87.1 | 514 |
+| silence | 100.0 | 99.2 | 99.6 | 257 |
+
+Silence is found every time, because noise looks very different from speech. The weakest word is *go* with a recall of 81%. The confusion chart shows that it is mixed up with *no*, *down*, *left*, and the unknown words.
+
+![Confusion matrix of the test clips. Row = true word, column = predicted word. The numbers on the right show the recall of each row.](../matlab/projects/voice-commands-on-any-device/images/confusion-matrix.png){#fig-lab4-confusion width=80%}
+
+## Step 5 — Generate C++ code
+
+A small device cannot run MATLAB, so the recognition is converted to C++ with **MATLAB Coder**. The function to convert is `voiceClassify`. It takes the 16,000 samples of one second of sound, computes the spectrogram, runs the network, and returns the most likely class and the 12 probabilities.
+
+```{.matlab}
+function [classIndex,probabilities] = voiceClassify(audio) %#codegen
+persistent net
+if isempty(net)
+    net = coder.loadDeepLearningNetwork("voiceNet.mat");
+end
+spectrogram = logMelSpectrogram(audio);
+probabilities = predict(net,spectrogram);
+[~,classIndex] = max(probabilities);
+end
+```
+
+First check the conversion. A MEX function is the generated C++ code packaged so that MATLAB can call it. `TargetLibrary="none"` produces plain C++ without any deep learning library, and `LargeConstantGeneration="KeepInSourceFiles"` puts the weights of the network into the source files. Run 300 test clips through the MATLAB function and through the MEX function and compare:
+
+```{.matlab}
+mexCfg = coder.config("mex");
+mexCfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+mexCfg.LargeConstantGeneration = "KeepInSourceFiles";
+codegen -config mexCfg voiceClassify -args {zeros(16000,1,"single")} -o voiceClassify_mex
+```
+
+```
+agreement = 100                  % the MEX function gives the same class for every clip
+maxDifference = 2.1458e-06       % largest difference of any probability
+accuracyFunction = 87.6667       % the whole function on 300 test clips, read from the WAV files
+```
+
+The generated code gives the same class for all 300 clips. The whole function (spectrogram and network, from the original WAV files) is right for 87.7% of these 300 clips. This is lower than 91.1% because the 300 clips contain no silence, and silence is the class that is found best.
+
+Now generate the code for the device: source files for a static library, without a `main` function. The code is generated for a 64-bit processor with the same integer sizes as the Raspberry Pi 5 (ARM, "LP64"). A 64-bit Linux PC, a Mac, and an Android phone use the same sizes, so the files can be compiled on all of them. OpenMP (multi-threading) is switched off to keep the code simple.
+
+```{.matlab}
+cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.GenerateExampleMain = "DoNotGenerate";
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+cfg.LargeConstantGeneration = "KeepInSourceFiles";
+cfg.EnableOpenMP = false;
+cfg.HardwareImplementation.ProdHWDeviceType = "ARM Compatible->ARM 64-bit (LP64)";
+codegen -config cfg voiceClassify -args {zeros(16000,1,"single")} -d codegen/lib
+```
+
+The result is **30 files** (14 `.cpp` and 16 `.h`) with 1.06 MB of source code. Almost all of it is the weights of the network. The interface is one function:
+
+```{.cpp}
+extern void voiceClassify(const float audio[16000], double *classIndex, float probabilities[12]);
+```
+
+Call `voiceClassify_initialize()` once before the first call. `classIndex` counts from 1, as in MATLAB, and its order is the order of `classNames`. Part 3 also saves 11 test clips as WAV files in `testClips`, together with the answers of the MATLAB function in `expected.csv`.
+
+::: {.callout-note title="License of the generated code"}
+The generated files carry a header with the license of the MATLAB that produced them. With an academic license, the header says that the code is for teaching and academic research only.
+:::
+
+## Step 6 — Build and run the program
+
+The `deploy` folder has two files that you write once for every kind of device: `main.cpp` and a `Makefile`. `main.cpp` reads one second of 16-bit sound from a WAV file, or from the standard input if you give it a `-`, scales the samples to the range −1 to 1, calls `voiceClassify`, and prints one line: the word, the probability, and the time in milliseconds. Sound from the standard input makes it easy to feed the program from any recorder.
+
+```{.cpp}
+voiceClassify_initialize();
+double classIndex;
+float probabilities[12];
+voiceClassify(audio, &classIndex, probabilities);
+int k = (int)classIndex - 1;   // MATLAB counts from 1
+printf("%s %.3f %.1f\n", kClassNames[k], probabilities[k], ms);
+```
+
+The Makefile compiles `main.cpp` together with the generated `.cpp` files. It needs only a C++ compiler:
+
+```{.bash}
+cd deploy
+make
+./voice ../testClips/yes_272.wav
+```
+
+```
+yes 0.851 5.7
+```
+
+The build takes less than 2 seconds, and the program is 304 KB. Run all 11 test clips and compare the word with the answer of the MATLAB function:
+
+| Clip | Spoken word | MATLAB | C++ program (word, probability) |
+|---|---|---|---|
+| yes_272.wav | yes | yes | yes 0.851 |
+| no_102.wav | no | no | no 0.997 |
+| up_244.wav | up | up | up 0.934 |
+| down_10.wav | down | down | down 0.997 |
+| left_71.wav | left | left | left 0.595 |
+| right_178.wav | right | right | right 0.968 |
+| on_152.wav | on | on | on 0.967 |
+| off_126.wav | off | off | off 0.961 |
+| stop_211.wav | stop | stop | stop 0.998 |
+| go_43.wav | go | unknown | unknown 0.480 |
+| unknown_1.wav | unknown | unknown | unknown 0.544 |
+
+All 11 answers are the same as in MATLAB, including one real mistake: the word *go* is heard as *unknown*. Every run is a new process, and the time is measured for its first call, which also loads the network. On one core of an Apple-silicon Mac, the 11 runs took between 2.0 and 5.7 ms. Sound from the standard input gives the same result, because the program does not care where the samples come from. Skip the 44-byte header of the WAV file and feed the samples to the program:
+
+```{.bash}
+tail -c +45 ../testClips/yes_272.wav | ./voice -
+```
+
+```
+yes 0.851 1.9
+```
+
+## Step 7 — Run on your device
+
+Everything above ran on the computer where the code was generated. To run on another device, a Raspberry Pi 5, another Linux board, or a second computer, you copy the same files and build them there:
+
+1. Copy `codegen/lib` (the 30 generated files) and the `deploy` folder to the device, for example with `scp`, and edit the path `GEN` at the top of the Makefile if you put the files somewhere else.
+2. Install a C++ compiler if the device has none (on Raspberry Pi OS: `sudo apt install build-essential`), and run `make`.
+3. Run `./voice` on the test clips and compare the words with the table in Step 6. The words should be the same, because the code is the same.
+4. Connect a microphone and feed the program from a recorder that writes 16 kHz, 16-bit, mono samples to its output. On Linux with ALSA, `arecord` does this.
+
+```{.bash}
+arecord -q -f S16_LE -r 16000 -c 1 -d 1 -t raw | ./voice -
+```
+
+To act on a word, for example to switch an LED, read the first word of the line that the program prints and let a small script call whatever your device offers. The program itself stays the same.
+
+::: {.callout-warning title="What was tested"}
+Steps 1 to 6 were run on an Apple-silicon Mac. The program was built there and gave the same answers as MATLAB. The commands for another device in this step, including the microphone command, were **not run** for this lab. The time per clip on a board and the accuracy with a microphone have not been measured.
+:::
+
+## Results summary
+
+| Quantity | Reference result |
+|---|---|
+| Test accuracy (3,081 clips of speakers not in training) | **91.1%** |
+| Macro F1 | **91.4%** |
+| Recall per class | 81% (go) to 100% (silence) |
+| Parameters / memory (single precision) | 56,844 / **222 KB** |
+| Training time (20 epochs, Mac CPU) | 4.7 minutes |
+| Whole function on 300 test clips (MATLAB, without silence) | 87.7% |
+| MATLAB versus generated code (MEX) | same class for 100% of clips, probabilities within 2.1e-6 |
+| Generated C++ source | 30 files, 1.06 MB |
+| The program built with `g++` | 304 KB |
+| Time per clip, program on one core of the Mac | 2.0 to 5.7 ms (11 runs, first call of each) |
+| Accuracy with a microphone, time on a board | not measured here |
+
+## Extension challenge
+
+Measure with a microphone: record your own voice, and the voices of others, in a quiet room and in a noisy one, and count how often the program is right for each word. The test clips are clean recordings, so expect a lower accuracy. Then compare the numbers with the 91.1% of the test set.
+
+## Where to go next
+
+- **Make the network smaller:** prune the network and quantize it to int8 (see Lab 2), and compare the accuracy and the time per clip.
+- **Listen continuously:** keep the last second of sound in a buffer, classify it every 100 ms, and act only when the same word is heard in several results in a row.
+- **Change the vocabulary:** the data set has 35 words. Pick your own ten, and add a class for a noise that your device often hears.
+- **Add a "wake word":** let the network wait for one word, for example *marvin*, before it listens for commands.
+- **Run it in a phone app:** the generated C++ does not depend on the device, so it can go into an iOS or Android app, as in Lab 3.
