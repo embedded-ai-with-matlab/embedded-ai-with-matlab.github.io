@@ -1,5 +1,7 @@
 # Lab 3: Classifying Rice Leaf Diseases on a Mobile Phone
 
+![Workflow of the tutorial](images/workflow.png)
+
 You take a photo of a rice (paddy) plant with the phone camera, or pick one from the photo library, and an app tells which of 10 classes it is: 9 diseases or healthy ("normal"). You fine-tune a pretrained MobileNet-v2 in MATLAB, generate C++ code for it with MATLAB Coder, and run it in a mobile phone app. The reference app is built for the iPhone (iOS); the same generated C++ code can also be used in an Android app. The network runs on the phone, with no MATLAB, no internet connection, and no server.
 
 > [!NOTE]

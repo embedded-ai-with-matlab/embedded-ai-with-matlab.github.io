@@ -1,5 +1,7 @@
 # Tutorial: Recognizing Voice Commands on Any Device
 
+![Workflow of the tutorial](images/workflow.png)
+
 You say one of ten words (yes, no, up, down, left, right, on, off, stop, go) and a small program tells which word it heard, how sure it is, and how long it took. You train a small convolutional neural network in MATLAB on log-mel spectrograms of the Speech Commands data set, generate C++ code for the whole recognition (spectrogram and network) with MATLAB Coder, and build that code into a small program with a plain C++ compiler. The generated code uses no library and no hardware-specific function, so the same files run on a Mac, a Linux PC, a Raspberry Pi, and in a phone app. The network runs on the device, with no MATLAB, no internet connection, and no server.
 
 > [!NOTE]

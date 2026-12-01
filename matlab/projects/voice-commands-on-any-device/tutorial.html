@@ -295,6 +295,12 @@ td:has(> .led) { white-space: nowrap; }
 <p class="eyebrow">MATLAB R2026b · Embedded AI tutorial</p>
 <h1>Recognize Voice Commands on Any Device with a Network Trained in MATLAB</h1>
 
+<figure>
+  <div class="plate"><img src="images/workflow.png" alt="Workflow of the tutorial: audio clip, frames and FFT, mel and log, train and test, MATLAB Coder, build with g++, run on any device" loading="lazy"></div>
+  <figcaption>The whole tutorial at a glance: seven steps from the data to the device, with the main results.</figcaption>
+</figure>
+
+
 <section id="overview">
 <p class="lede">This example shows how to train a small convolutional neural network in MATLAB® to recognize ten spoken commands (<em>yes, no, up, down, left, right, on, off, stop, go</em>), generate C++ code for the whole recognition with MATLAB Coder™, and run that code in a small program on a computer or a board. The program listens to one second of sound and prints the word it heard, how sure it is, and how long it took. The network and the spectrogram computation are plain C++ code. No MATLAB, no internet connection, and no deep learning library are needed on the device.</p>
 

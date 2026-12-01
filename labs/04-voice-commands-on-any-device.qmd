@@ -1,5 +1,7 @@
 # Lab 4 — Recognizing Voice Commands on Any Device with MATLAB
 
+![The whole tutorial at a glance: seven steps from the data to the device, with the main results.](../matlab/projects/voice-commands-on-any-device/images/workflow.png){#fig-lab4-overview width=100%}
+
 ::: {.callout-important title="What you will build"}
 A small program that listens to one second of sound and tells which of ten spoken commands it heard (*yes, no, up, down, left, right, on, off, stop, go*), or whether the sound was another word (*unknown*) or only noise (*silence*). It also prints how sure it is and how long it took. You train a small convolutional neural network (CNN) in MATLAB on spectrograms of the **Speech Commands** data set, generate C++ code for the whole recognition (the spectrogram and the network) with MATLAB Coder, and build that code with a plain C++ compiler. The generated code uses no library and nothing that belongs to one kind of hardware, so the same files run on a computer, a Raspberry Pi, or in a phone app. In this lab, the program is built and tested on a Mac. A microphone or a board is not needed for Steps 1–6.
 :::
