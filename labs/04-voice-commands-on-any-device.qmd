@@ -98,14 +98,19 @@ Kept 28420 clips: 22246 train, 3093 validation, 3081 test
 
 ## Step 2 — Compute spectrograms
 
-This lab uses a **log-mel spectrogram**:
+A microphone measures air pressure many times a second. A clip in this data set has 16,000 measurements for one second, so it is a list of 16,000 numbers between −1 and 1. Plotted over time, *yes* and *no* are both just wiggly lines, and which pitches a sound contains is hard to see in them. A **spectrogram** makes the pitches visible. This lab uses a **log-mel spectrogram**, which is built in five steps:
 
-- The 16,000 samples are cut into 49 overlapping frames of 25 ms (400 samples), 20 ms apart.
-- Each frame is multiplied by a Hann window, and its Fourier transform (`fft`) gives the energy at 257 frequencies.
-- The energies are added up in 40 triangular bands that are spaced on the **mel scale**. This scale follows how we hear: narrow bands at low frequencies, wide bands at high ones.
-- The logarithm of each band's energy gives the loudness as we perceive it, and makes the picture less sensitive to the volume of the speaker.
+1. **Frequencies: what a sound is made of.** Any sound can be split into pitches, called frequencies. A low hum has energy at low frequencies, a hiss like the "s" of *yes* at high ones, and vowels have a few strong bands that differ between "oo" and "ee". The Fourier transform (`fft`) takes a short piece of sound and tells how much energy it has at each frequency. It is like telling which piano keys were pressed, and how hard.
+2. **Frames: when each pitch happens.** One transform of the whole second would say which pitches occurred, but not when, and the order matters: *yes* is a "y", then an "e", then an "s". So the second is cut into short **frames** of 25 ms (400 samples), short enough that the sound is nearly steady inside them. A new frame starts every 20 ms, so the frames overlap and no sound falls between two of them. One second gives 49 frames. Each frame is multiplied by a smooth Hann window that fades it in and out at its edges, because a sharp cut would create false frequencies. The transform of one frame gives the energy at 257 frequencies.
+3. **The spectrogram: a picture of sound.** Place the 49 results side by side. Time is on the horizontal axis, frequency on the vertical axis, and the energy is the brightness. Each word has its own pattern, as the figure below shows, and an image network is good at finding patterns.
+4. **Mel: group the frequencies like the ear does.** The ear notices small differences between low pitches (200 Hz and 250 Hz) but hardly any between high pitches (7,000 Hz and 7,050 Hz). The **mel scale** copies this: the energy of the 257 frequencies is added up in 40 triangular bands, narrow at low frequencies and wide at high ones. This keeps the useful detail and makes the picture much smaller.
+5. **Log: loudness like the ear.** Ten times the energy does not sound ten times as loud, so the logarithm of each value is taken. The quiet consonants then stay visible next to the loud vowels, and the distance of the speaker only shifts the whole picture up or down instead of changing its shape. This is why the training adds a random constant to the spectrogram (Step 3).
 
-The result for one clip is a 49 × 40 matrix. The function `logMelSpectrogram` computes it with `fft`, a matrix multiplication, and `log`. Audio Toolbox has functions for this, but they are not needed, and a function that uses only base MATLAB can be converted to C++ together with the network. The same function therefore computes the spectrogram in training and on the device.
+```
+16,000 samples → 49 overlapping frames → fft of each frame → 40 mel bands → log → a 49 × 40 picture
+```
+
+The result for one clip is a 49 × 40 matrix: 49 time steps and 40 mel bands. This is the input of the network. The network reads it like a small image: the first layers find simple patterns, such as a burst of high-frequency energy, and the later layers combine them into words. The function `logMelSpectrogram` computes the matrix with `fft`, a matrix multiplication, and `log`. Audio Toolbox has functions for this, but they are not needed, and a function that uses only base MATLAB can be converted to C++ together with the network. The same function therefore computes the spectrogram in training and on the device.
 
 ```{.matlab}
 for k = 1:numFrames
