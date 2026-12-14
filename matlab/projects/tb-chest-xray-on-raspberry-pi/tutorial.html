@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen Chest X-rays for Tuberculosis on a Raspberry Pi 5</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: documentation-example style: sticky step index, one 70ch reading column, Arial type, grey code and output boxes, blue links. */
+:root {
+  --ink: #212121;
+  --ink-soft: #5f6368;
+  --paper: #ffffff;
+  --panel: #f5f5f5;
+  --rule: #d9d9d9;
+  --trace: #0076a8;          /* link and step-marker blue */
+  --trace-soft: #e5f1f6;
+  --amber: #c45400;          /* orange accent: strings, callouts */
+  --code-bg: #f5f5f5;
+  --out-bg: #ffffff;
+  --plate: #ffffff;
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-body: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: Menlo, Monaco, Consolas, "Courier New", monospace;
+  --step-0: 0.82rem;
+  --step-1: 1rem;
+  --step-2: 1.2rem;
+  --step-3: 1.5rem;
+  --step-4: 2.1rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+    --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+    --plate: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+  --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+  --plate: #ffffff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.62;
+}
+a { color: var(--trace); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; border-radius: 2px; }
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+
+/* Step index */
+nav.index {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  align-self: start;
+  font-size: var(--step-0);
+  border-left: 1px solid var(--rule);
+  padding-left: 1rem;
+}
+nav.index p {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 0 0 0.6rem;
+}
+nav.index ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+nav.index a { color: var(--ink-soft); text-decoration: none; display: block; }
+nav.index a:hover { color: var(--trace); }
+nav.index .n { font-family: var(--font-mono); color: var(--trace); margin-right: 0.4rem; }
+
+main { min-width: 0; max-width: 46rem; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--trace);
+  letter-spacing: 0.04em;
+  margin: 0 0 0.6rem;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--step-4);
+  line-height: 1.12;
+  margin: 0 0 1.2rem;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-3);
+  line-height: 1.2;
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+  text-wrap: balance;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+h2 .num {
+  font-family: var(--font-mono);
+  font-size: var(--step-1);
+  font-weight: 500;
+  color: var(--paper);
+  background: var(--trace);
+  border-radius: 3px;
+  padding: 0.05rem 0.45rem;
+  flex: none;
+}
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-2);
+  margin: 2.2rem 0 0.6rem;
+  text-wrap: balance;
+}
+p, li { max-width: 68ch; }
+.lede { font-size: 1.08rem; color: var(--ink); }
+
+/* Board spec strip */
+.spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+  border-block: 1px solid var(--rule);
+  padding-block: 0.7rem;
+  margin: 1.6rem 0;
+}
+.spec b { color: var(--ink); font-weight: 500; }
+
+/* Key results */
+.results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 1.8rem 0;
+}
+.results div { background: var(--panel); padding: 0.9rem 1rem; min-width: 0; }
+.results strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.results span { font-size: var(--step-0); color: var(--ink-soft); }
+
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: 0.3rem; }
+.steps code { font-size: 0.85em; }
+
+.req {
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 1rem 1.2rem;
+  font-size: 0.92rem;
+  margin: 1.6rem 0;
+}
+.req p { margin: 0.2rem 0; }
+.req b { font-weight: 600; }
+
+/* Code and output */
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 0.08em 0.3em; border-radius: 3px; }
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.code { background: var(--code-bg); border: 1px solid var(--rule); }
+pre.out {
+  background: var(--out-bg);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--trace);
+  color: var(--ink-soft);
+}
+.c { color: var(--ink-soft); font-style: italic; }
+.k { color: var(--trace); }
+.s { color: var(--amber); }
+
+/* Figures */
+figure { margin: 1.4rem 0; }
+figure .plate {
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+figure img { display: block; width: 100%; height: auto; max-width: 100%; }
+figure.narrow .plate { max-width: 34rem; }
+figcaption { font-size: var(--step-0); color: var(--ink-soft); margin-top: 0.45rem; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 600; color: var(--ink-soft); border-bottom-color: var(--ink-soft); }
+td.num, th.num { text-align: right; }
+tr.best td { font-weight: 600; }
+
+.callout {
+  border-left: 3px solid var(--amber);
+  background: var(--panel);
+  padding: 0.8rem 1.1rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.4rem 0;
+}
+.callout p { margin: 0.3rem 0; }
+
+.seealso { font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.9; }
+.seealso code { background: var(--code-bg); }
+ol.refs { padding-left: 1.6rem; font-size: 0.92rem; }
+ol.refs li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: var(--step-0); color: var(--ink-soft); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.index { position: static; border-left: 0; padding-left: 0; border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+  nav.index ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  h1 { font-size: 1.85rem; }
+  nav.index ol { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PDF / print */
+@page { size: A4; margin: 16mm 15mm 18mm; }
+@media print {
+  :root { --paper: #ffffff; --panel: #f5f5f5; --code-bg: #f5f5f5; }
+  body { font-size: 10.5pt; }
+  .shell { display: block; padding: 0; max-width: none; }
+  nav.index { display: none; }
+  main { max-width: none; }
+  h2 { break-before: page; margin-top: 0; border-top: 0; }
+  h2.keep { break-before: auto; margin-top: 2rem; }
+  h3 { break-after: avoid; }
+  figure, pre, .table-wrap, .results, .callout { break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--ink); }
+}
+.led { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--led); margin-right: 0.45em; vertical-align: 0.02em; box-shadow: 0 0 0 1px var(--rule); }
+td:has(> .led) { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="index" aria-label="Steps">
+  <p>On this page</p>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#step-1"><span class="n">1</span>Get the data</a></li>
+    <li><a href="#step-2"><span class="n">2</span>Prepare the images</a></li>
+    <li><a href="#step-3"><span class="n">3</span>Define and train the network</a></li>
+    <li><a href="#step-4"><span class="n">4</span>Test the network</a></li>
+    <li><a href="#step-5"><span class="n">5</span>Build the Simulink model</a></li>
+    <li><a href="#step-6"><span class="n">6</span>Check the model against MATLAB</a></li>
+    <li><a href="#step-7"><span class="n">7</span>Run it on the Raspberry Pi</a></li>
+    <li><a href="#step-8"><span class="n">8</span>Measure the speed</a></li>
+    <li><a href="#limits">What this does not show</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</nav>
+
+<main>
+<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial</p>
+<h1>Screen Chest X-rays for Tuberculosis on a Raspberry Pi 5 with Simulink</h1>
+
+<figure>
+  <div class="plate"><img src="images/workflow.png" alt="Workflow of the tutorial: public X-rays, prepare the images, define the network, train and test, Simulink model, deploy to the Pi, run on the Pi 5" loading="lazy"></div>
+  <figcaption>The whole tutorial at a glance: seven stages from the data to the Raspberry Pi, with the measured results.</figcaption>
+</figure>
+<section id="overview">
+<p class="lede">This example shows how to train a small convolutional neural network in MATLAB® that tells a normal chest X-ray from one that shows tuberculosis (TB), put the network in a Simulink® model, and run that model on a Raspberry Pi® 5. You build the model from a MATLAB script, press <b>Monitor &amp; Tune</b>, and Simulink generates the C++ code, copies it to the Pi, builds it there, and starts it. You write no C++ yourself. The Pi classifies one X-ray after another, switches its LED when it sees TB, and sends the results back to a display in Simulink.</p>
+
+<div class="callout">
+  <p><strong>This is a teaching example, not a medical device.</strong> The network was trained on a public data set and has never been tested on patients or on images from another hospital. Do not use it to make decisions about anyone's health. The numbers below come from a random split of one data set and are optimistic (see <a href="#limits">What this does not show</a>).</p>
+</div>
+
+<div class="spec" aria-label="Setup">
+  <span><b>4,200</b> X-rays</span>
+  <span><b>128 × 128</b> network input</span>
+  <span><b>2</b> classes</span>
+  <span><b>97,890</b> parameters</span>
+  <span><b>Raspberry Pi 5</b> + Simulink</span>
+</div>
+
+<div class="results" aria-label="Key results">
+  <div><strong>99.5%</strong><span>test accuracy on 630 X-rays held out from training</span></div>
+  <div><strong>98.1%</strong><span>of the TB X-rays found (103 of 105); 1 of 525 normal X-rays flagged by mistake</span></div>
+  <div><strong>100%</strong><span>of the 40 demo X-rays get the same answer in Simulink as in MATLAB</span></div>
+  <div><strong>47 ms</strong><span>per X-ray on the Raspberry Pi 5 (44 to 47 ms over 121 steps)</span></div>
+</div>
+
+<ol class="steps">
+  <li><strong>Get the data</strong>: download the public Kaggle X-ray set and look at what is in it.</li>
+  <li><strong>Prepare the images</strong>: shrink every X-ray to 128 × 128 gray pixels and split them into training, validation, and test sets.</li>
+  <li><strong>Define and train the network</strong>: four convolution blocks, trained with extra weight on the rarer TB class.</li>
+  <li><strong>Test the network</strong>: confusion matrix, recall, precision, and a threshold you can move.</li>
+  <li><strong>Build the Simulink model</strong>: 40 test X-rays, a Predict block, an LED, and a display (<code>buildTBModel</code>).</li>
+  <li><strong>Check the model against MATLAB</strong>: simulate it on your computer and compare every answer.</li>
+  <li><strong>Run it on the Raspberry Pi</strong>: Monitor &amp; Tune, read the answers coming back from the Pi, and check them against MATLAB.</li>
+  <li><strong>Measure the speed</strong>: let Simulink time the generated code on the Pi.</li>
+</ol>
+
+<p>All the code is in one interactive Live Script, <code>TB_Xray_Tutorial.m</code>. Open it in MATLAB and run it section by section. The sliders in Steps 2, 4, and 5 re-run their section as you move them. This page follows the same steps and shows the results of one complete run, on a Raspberry Pi 5.</p>
+
+<div class="req">
+  <p><b>Products:</b> MATLAB R2026b (R2025a or later should work), Deep Learning Toolbox, Statistics and Machine Learning Toolbox, Simulink, Simulink Coder, Embedded Coder, MATLAB Coder, and the Raspberry Pi Blockset. Image Processing Toolbox is <b>not</b> needed.</p>
+  <p><b>Computer:</b> any computer that runs MATLAB. The reference run used an Apple-silicon Mac, CPU only. Training takes about 4 minutes. About 1 GB of disk space for the X-rays.</p>
+  <p><b>Board:</b> a Raspberry Pi 5 with Raspberry Pi OS (64-bit) on the same network as your computer, with SSH turned on. The reference run used a Raspberry Pi 5 with 8 GB of memory and Debian 13. No camera, screen, or other add-on is needed.</p>
+</div>
+</section>
+
+<h2 id="step-1"><span class="num">1</span>Get the Data</h2>
+<p>The data is the <em>Tuberculosis (TB) Chest X-ray Database</em> on Kaggle, collected by researchers at Qatar University, the University of Dhaka, and their partners. Download it from <a href="https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset">kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset</a>, unzip it, and put the folder <code>TB_Chest_Radiography_Database</code> in <code>data/raw/</code> next to the script. Please cite T. Rahman et al., <em>Reliable Tuberculosis Detection using Chest X-ray with Deep Learning, Segmentation and Visualization</em>, IEEE Access 8, 2020.</p>
+<p>The folder has two sub-folders, one per class, with 512 × 512 PNG files. An <code>imageDatastore</code> uses the folder names as labels:</p>
+<pre class="code"><code>rawFolder = fullfile("data","raw","TB_Chest_Radiography_Database");
+ds = imageDatastore(rawFolder,IncludeSubfolders=true,LabelSource="foldernames",FileExtensions=".png");
+ds.Labels = renamecats(ds.Labels,"Tuberculosis","TB");
+table(categories(ds.Labels),countcats(ds.Labels),VariableNames=["Class","Images"])</code></pre>
+<pre class="out">    Class      Images
+    ________   ______
+    'Normal'    3500
+    'TB'         700</pre>
+<p>Only about one X-ray in six shows TB. A network that always answered "Normal" would be right 83% of the time, so accuracy alone says little here. We will watch the share of TB X-rays that the network finds (the <em>recall</em>) as well.</p>
+<p>Before trusting any data set, look at what is in it. The slider in the Live Script lets you browse the images. Normal chest X-rays show dark, clear lungs. TB can show patchy, cloudy areas, but the difference can be subtle, and this is what the network has to learn.</p>
+<figure class="narrow">
+  <div class="plate"><img src="images/samples.png" alt="Four normal and four TB chest X-rays with the TB score of the trained network" loading="lazy"></div>
+  <figcaption>Four normal (top) and four TB (bottom) X-rays from the test set, with the score of the trained network. The last TB image has a white box painted over part of it.</figcaption>
+</figure>
+<div class="callout">
+  <p><strong>What is in the data set, and why it matters.</strong> The X-rays come from several sources: the normal ones from the RSNA Pneumonia Detection Challenge (3,094) and from the US National Library of Medicine (406), the TB ones from the Belarus TB Portal (306) and from the National Library of Medicine (394). So the two classes were not collected in the same way. In our files 392 of the 700 TB images carry a color tint and some have white boxes painted over parts of the image, while every normal image is plain gray. Three TB images appear twice. A network can learn such differences instead of the disease. We convert everything to gray, but we do not remove the duplicates or balance the sources, because this is a tutorial about the workflow. <a href="#limits">What this does not show</a> comes back to this.</p>
+</div>
+<h2 id="step-2"><span class="num">2</span>Prepare the Images</h2>
+<p>A Raspberry Pi has far less memory and speed than the computer you train on, so we make the images small. Each 512 × 512 image becomes 128 × 128 by averaging every 4 × 4 block of pixels, and it is stored as one byte per pixel. A few files are stored as color images, so we first turn them to gray with the standard luminance weights:</p>
+<pre class="code"><code>X = zeros(128,128,1,N,"uint8");
+for i = 1:N
+    im = double(imread(ds.Files{i}));
+    if size(im,3) == 3
+        im = 0.299*im(:,:,1) + 0.587*im(:,:,2) + 0.114*im(:,:,3);
+    end
+    small = squeeze(mean(reshape(im,4,128,4,128),[1 3]));
+    X(:,:,1,i) = uint8(round(small));
+end</code></pre>
+<p>Next, split the images at random into three groups, with the same share of TB in each: 70% to train the network, 15% to check progress while training (validation), and 15% to test the finished network. The split uses a fixed random seed, so you get the same groups every time.</p>
+<pre class="out">   split     Y       GroupCount
+   "train"   Normal  2450
+   "train"   TB       490
+   "val"     Normal   525
+   "val"     TB       105
+   "test"    Normal   525
+   "test"    TB       105</pre>
+<p>The mean and standard deviation of the training pixels (129.1 and 65.7) are computed now. They go into the network's input layer in the next step, so that the deployed network can take raw pixel values.</p>
+<h2 id="step-3"><span class="num">3</span>Define and Train the Network</h2>
+<p>The network is small on purpose. It has four blocks; each block is a 3 × 3 convolution that looks for patterns, batch normalization that keeps the numbers well scaled, ReLU, and 2 × 2 max pooling that halves the image. The images shrink from 128 × 128 to 8 × 8 while the number of feature maps grows from 16 to 128. Global average pooling turns each of the 128 maps into one number, dropout reduces overfitting during training, and a final fully connected layer gives two scores: Normal and TB.</p>
+<pre class="code"><code>block = @(n) [convolution2dLayer(3,n,Padding="same")
+              batchNormalizationLayer
+              reluLayer
+              maxPooling2dLayer(2,Stride=2)];
+layers = [imageInputLayer([128 128 1],Normalization="zscore",Mean=pixelMean,StandardDeviation=pixelStd)
+          block(16)
+          block(32)
+          block(64)
+          block(128)
+          globalAveragePooling2dLayer
+          dropoutLayer(0.3)
+          fullyConnectedLayer(2)
+          softmaxLayer];
+net = dlnetwork(layers);</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Stage</th><th class="num">Output size</th><th class="num">Parameters</th></tr></thead>
+<tbody>
+<tr><td>Input (scaled inside the network)</td><td class="num">1 × 128 × 128</td><td class="num">0</td></tr>
+<tr><td>Block 1: conv 3 × 3, batch norm, ReLU, max pool</td><td class="num">16 × 64 × 64</td><td class="num">192</td></tr>
+<tr><td>Block 2</td><td class="num">32 × 32 × 32</td><td class="num">4,704</td></tr>
+<tr><td>Block 3</td><td class="num">64 × 16 × 16</td><td class="num">18,624</td></tr>
+<tr><td>Block 4</td><td class="num">128 × 8 × 8</td><td class="num">74,112</td></tr>
+<tr><td>Global average pooling, dropout 0.3</td><td class="num">128</td><td class="num">0</td></tr>
+<tr><td>Fully connected, softmax</td><td class="num">2</td><td class="num">258</td></tr>
+<tr><th>Total learnable</th><td></td><td class="num"><b>97,890</b> (about 0.4 MB in single precision)</td></tr>
+</tbody></table></div>
+<p>Because TB is five times rarer than normal, the loss gives every TB image five times the weight of a normal one. Without it, the network would be tempted to say "Normal" almost always. Training uses the Adam optimizer with a cosine learning-rate schedule for 20 epochs, mini-batches of 64, and the validation images to watch progress:</p>
+<pre class="code"><code>counts = countcats(Ytrain)';                     % [Normal TB]
+classWeights = sum(counts) ./ (2*counts);        % TB gets 5x the weight
+lossFcn = @(Yp,T) crossentropy(Yp,T,classWeights,WeightsFormat="C");
+options = trainingOptions("adam",InitialLearnRate=1e-3,LearnRateSchedule="cosine", ...
+    MaxEpochs=20,MiniBatchSize=64,Shuffle="every-epoch", ...
+    ValidationData={Xval,Yval},Metrics="accuracy",ExecutionEnvironment="cpu");
+[net,info] = trainnet(Xtrain,Ytrain,net,lossFcn,options);</code></pre>
+<p>Training took about <strong>4 minutes</strong> on an Apple-silicon Mac CPU. Each time you train, you get a slightly different network, so your numbers will differ a little from the ones on this page.</p>
+<h2 id="step-4"><span class="num">4</span>Test the Network</h2>
+<p>Now use the 630 test X-rays, which the network did not see while learning. For each X-ray the network returns a TB score between 0 and 1. An X-ray counts as TB when its score is at or above a <strong>threshold</strong>, which starts at 0.5.</p>
+<pre class="code"><code>scoresTest = minibatchpredict(net,Xtest);
+tbScore = scoresTest(:,2);
+isTB = tbScore &gt;= threshold;          % threshold = 0.5, a slider in the Live Script
+confusionchart(Ytest,categorical(classNames(1+isTB),classNames))</code></pre>
+<figure class="narrow">
+  <div class="plate"><img src="images/confusion.png" alt="Confusion matrix of the 630 test X-rays" loading="lazy"></div>
+  <figcaption>Confusion matrix of the test set at threshold 0.5: 524 normal and 103 TB X-rays are right, 1 normal X-ray is flagged as TB, and 2 TB X-rays are missed.</figcaption>
+</figure>
+<div class="table-wrap"><table>
+<thead><tr><th>Measure</th><th class="num">Result</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>Accuracy</td><td class="num">99.5%</td><td>share of all 630 answers that are right</td></tr>
+<tr><td>TB recall</td><td class="num">98.1%</td><td>share of the 105 TB X-rays that the network found</td></tr>
+<tr><td>Normal recall</td><td class="num">99.8%</td><td>share of the 525 normal X-rays that were cleared</td></tr>
+<tr><td>TB precision</td><td class="num">99.0%</td><td>share of the "TB" answers that really were TB (103 of 104)</td></tr>
+</tbody></table></div>
+<p>For screening, <strong>recall</strong> is the number to watch, because a missed case is the worst mistake. Moving the threshold shows the trade-off. A lower threshold finds more TB (higher recall) but flags more normal X-rays by mistake (lower precision). The slider in the Live Script does this live. The plot shows the whole range for this network:</p>
+<figure class="narrow">
+  <div class="plate"><img src="images/threshold.png" alt="TB recall, normal recall, and TB precision against the threshold" loading="lazy"></div>
+  <figcaption>TB recall, normal recall, and TB precision on the test set for thresholds from 0 to 1. The dashed line is the default 0.5.</figcaption>
+</figure>
+<h2 id="step-5"><span class="num">5</span>Build the Simulink Model</h2>
+<p>The Raspberry Pi has no X-ray machine, so the demo model carries 40 of the test X-rays (20 normal and 20 TB, picked at random) inside it and steps through them, one every half second. The function <code>buildTBModel</code> creates the model, every block and every wire, so you can read the code and then open the model. First save the network and pick the 40 images:</p>
+<pre class="code"><code>save(fullfile("models","tbNetForSimulink.mat"),"net")
+rng(1)
+demoIdx = [normalIdx(randperm(numel(normalIdx),20)); tbIdx(randperm(numel(tbIdx),20))];
+demoIdx = demoIdx(randperm(40));
+imageBank = single(squeeze(X(:,:,1,demoIdx)));     % 128 x 128 x 40
+trueLabel = uint8(Y(demoIdx)=="TB")';               % 1 = TB
+save(fullfile("data","demoImages.mat"),"imageBank","trueLabel")
+buildTBModel("TBClassifier",piAddress,piUser)</code></pre>
+<figure>
+  <div class="plate"><img src="images/simulink_model.png" alt="The Simulink model TBClassifier" loading="lazy"></div>
+  <figcaption>The model <code>TBClassifier</code>. The counter picks an image, the Predict block runs the network, the threshold turns the TB score into an answer, the LED shows it on the Pi, and the Display shows all four values on your computer.</figcaption>
+</figure>
+<div class="table-wrap"><table>
+<thead><tr><th>Block</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><b>Next image</b> (Counter Limited)</td><td>counts 0, 1, ..., 39 and starts again, one step every 0.5 s</td></tr>
+<tr><td><b>Image bank</b> and <b>Pick image</b></td><td>a 128 × 128 × 40 array holding the X-rays, and a selector that takes image number <i>n</i></td></tr>
+<tr><td><b>Network</b> (Predict)</td><td>the Deep Learning Toolbox block that runs the trained network and returns the Normal and TB scores</td></tr>
+<tr><td><b>TB score</b>, <b>Threshold</b>, <b>Above threshold</b></td><td>takes the TB score and compares it with 0.5</td></tr>
+<tr><td><b>Invert for LED</b>, <b>LED</b></td><td>turns on the Pi's LED when the answer is TB. The Pi 5's LED block drives the LED the other way round, so the answer is inverted first (we checked this, see Step 7)</td></tr>
+<tr><td><b>Pack result</b>, <b>Result</b></td><td>puts image number, correct answer, answer, and TB score in percent into one vector and shows it</td></tr>
+</tbody></table></div>
+<p>Two settings are worth knowing. The image input is scaled inside the network (the <code>zscore</code> input layer), so the model passes raw pixel values straight in. And <b>Default parameter behavior</b> is set to <b>Inlined</b>, which builds the 40 images into the program. With the default <b>Tunable</b> setting, Simulink would send every pixel to the Pi, one small message at a time, when you connect. For this model that took about 20 minutes. With <b>Inlined</b>, building, copying, and starting takes about a minute and a half.</p>
+<h2 id="step-6"><span class="num">6</span>Check the Model Against MATLAB</h2>
+<p>Before touching the Pi, run the model on your computer in normal simulation, log the TB score of all 40 images, and compare it with <code>minibatchpredict</code> in MATLAB:</p>
+<pre class="code"><code>set_param(modelName,"SimulationMode","normal","StopTime","19.5")
+simOut = sim(modelName);
+simScore = squeeze(simOut.logsout.get("tbScore").Values.Data);
+matlabScore = minibatchpredict(net,reshape(imageBank,128,128,1,[]));
+sameAnswer = nnz((simScore &gt;= 0.5) == (matlabScore(:,2) &gt;= 0.5))
+maxScoreDifference = max(abs(simScore - matlabScore(:,2)))</code></pre>
+<pre class="out">sameAnswer = 40
+maxScoreDifference = 2.8126e-07</pre>
+<p>All 40 answers are the same, and the scores agree to within single-precision rounding. All 40 are also correct for this demo set. The simulation uses the same network as MATLAB, so this step confirms that the model is wired correctly. Then switch the model to <b>external</b> mode, which runs it on the board.</p>
+<h2 id="step-7"><span class="num">7</span>Run It on the Raspberry Pi</h2>
+<p><b>Set up the Pi once.</b> Install Raspberry Pi OS (64-bit), connect the Pi to your network, and turn on SSH. In MATLAB, open <b>Add-Ons &gt; Manage Add-Ons</b>, select <b>Raspberry Pi Blockset</b>, and run its hardware setup. It stores the address and login and installs a small support program on the Pi. Then this works:</p>
+<pre class="code"><code>r = raspi(piAddress,piUser)</code></pre>
+<pre class="out">  raspi with properties:
+
+         DeviceAddress: '192.168.1.14'
+                  Port: 18734
+             BoardName: 'Raspberry Pi 5 Model'
+         AvailableLEDs: {'ACT'}</pre>
+<p>Now start the model in <b>External mode</b>. This is the same as clicking <b>Monitor &amp; Tune</b> in the Simulink toolbar. Simulink generates C++ code, copies it to the Pi, builds it there with the Pi's own compiler, starts it, and connects back to your computer:</p>
+<pre class="code"><code>tic
+set_param(modelName,"SimulationCommand","start")
+elapsedStart = toc</code></pre>
+<pre class="out">elapsedStart = 85.1351</pre>
+<p>It took <strong>85 seconds</strong> the first time, because the Pi compiles the whole program. The model is now running on the Pi. Read the display a few times to see what the Pi is doing:</p>
+<pre class="code"><code>rto = get_param(modelName+"/Result","RuntimeObject");
+values = double(rto.InputPort(1).Data(:))'    % [image, correct answer, answer, TB score in percent]</code></pre>
+<pre class="out">   Image    Truth    Predicted    TB_score_percent
+   _____    _____    _________    ________________
+     0        0          0                0
+     1        1          1           99.871
+     3        1          1           99.966
+     5        0          0           0.0562
+     7        1          1           99.037
+     9        1          1           92.975
+    11        0          0           0.0645
+    13        0          0            3.718</pre>
+<p>Each row is one X-ray as seen on the Pi: the image number, the correct answer (1 = TB), the Pi's answer, and its TB score. External mode sends every second step to your computer, so the rows jump by two. The model itself classifies every image.</p>
+<p><b>Check the Pi against MATLAB.</b> Collecting the rows over a minute and comparing them with the MATLAB scores of the same images gives:</p>
+<pre class="out">imagesChecked = 20
+sameAsMATLAB = 20
+largestDifferencePercent = 3.1471e-05</pre>
+<p>The Pi gave the same answer as MATLAB on all 20 images it sent back, and the TB scores agree to 0.00003 percentage points. The other 20 images are only checked by the simulation in Step 6.</p>
+<p><b>The LED.</b> We read the state file of the Pi's activity LED, <code>/sys/class/leds/ACT/brightness</code>, ten times a second for twenty seconds while the model was running. The LED was on for half of the samples, and the 40 X-rays are half TB. The on and off pattern matched the correct answers of the 40 images (which the network gets all right) in 97.3% of the samples, against 68% for the opposite pattern. The Pi 5's LED block drives the LED the other way round, which is why the model has the <b>Invert for LED</b> block. We read the state file; we did not film the LED.</p>
+<h2 id="step-8"><span class="num">8</span>Measure the Speed</h2>
+<p>Simulink can time the generated code on the Pi itself. Turn on <b>code execution profiling</b>, run the model for a minute, and stop it. Simulink then gives you the measured time of every step. Each step classifies one X-ray:</p>
+<pre class="code"><code>set_param(modelName,"CodeExecutionProfiling","on","CodeProfilingSaveOptions","AllData")
+set_param(modelName,"SimulationCommand","start")
+pause(60)
+set_param(modelName,"SimulationCommand","stop")
+stepTimes = 1e3*executionProfile.Sections(2).ExecutionTimeInSeconds(2:end);
+table(median(stepTimes),min(stepTimes),max(stepTimes),numel(stepTimes), ...
+    VariableNames=["Median_ms","Fastest_ms","Slowest_ms","Steps"])</code></pre>
+<pre class="out">   Median_ms    Fastest_ms    Slowest_ms    Steps
+   _________    __________    __________    _____
+     47.113        44.36        47.343        121</pre>
+<p>The Pi 5 needs about <strong>47 ms</strong> per X-ray (the first step is left out because it includes one-time setup). That is about 21 X-rays per second, from one core of generated C++ code that is not tuned for speed. The numbers include the time to pick the image and compute the answer, and exclude the time to send results to your computer. The model only needs one X-ray every half second, so the Pi is idle most of the time.</p>
+<h2 id="limits">What This Does Not Show</h2>
+<ul>
+  <li><b>The accuracy is optimistic.</b> The split is random, so X-rays from the same source (and possibly the same patient; the data set has no patient IDs) can be on both sides of the split. The two classes come from different sources, so the network may partly recognize where an image came from. As one check, we scored the test X-rays of the National Library of Medicine alone, where both classes come from the same source: 2 errors in 123 images (98.4% correct). That is reassuring, but it is a small group of images that also appear in training in the same way. An honest study would split by patient or hospital, and would test on images from a different hospital.</li>
+  <li><b>It was not tested on a real X-ray machine or on patients.</b> The Pi classified stored test X-rays. The accuracy on the Pi is the accuracy on those images, which is the same as in MATLAB. We did not measure the accuracy on new images captured with a camera or a scanner.</li>
+  <li><b>The numbers will change a little when you train.</b> Retraining gives a different network, and with only 105 TB test images, one or two images change the recall by one to two percentage points.</li>
+  <li><b>The images were reduced to 128 × 128.</b> Small details that a doctor would see may be lost.</li>
+  <li><b>Not medical advice.</b> A real screening tool needs clinical validation, regulatory approval, and a doctor who reads the images.</li>
+</ul>
+<h2 id="next">Next Steps</h2>
+<ul>
+  <li><strong>Split honestly:</strong> train on the Belarus and RSNA images and test on the NLM images (or the other way round), and see how much the numbers fall.</li>
+  <li><strong>Move the threshold:</strong> pick the point on the trade-off plot that suits a screening tool (high recall), change the <b>Threshold</b> block, and redeploy.</li>
+  <li><strong>Stream the images:</strong> send X-rays from your computer to the Pi, for example with the UDP or TCP/IP blocks, instead of storing them in the model.</li>
+  <li><strong>Shrink the network:</strong> quantize it to int8 and compare the accuracy and the time per X-ray (see the digit tutorial).</li>
+  <li><strong>Look at what the network sees:</strong> use <code>gradCAM</code> to highlight the part of the X-ray that drives the answer, and check that it is the lungs and not a label or a box.</li>
+</ul>
+
+<h3>See Also</h3>
+<p class="seealso"><code>imageDatastore</code> · <code>trainnet</code> · <code>trainingOptions</code> · <code>minibatchpredict</code> · <code>confusionchart</code> · <code>raspi</code> · <code>Predict</code> · <code>set_param</code> · <code>sim</code></p>
+
+<footer>Results from a full run of the Live Script on MATLAB R2026b, with an Apple-silicon Mac (CPU only) and a Raspberry Pi 5. Data: Tuberculosis (TB) Chest X-ray Database (Rahman et al.), Kaggle. This is an independent tutorial and is not affiliated with MathWorks or the Raspberry Pi Foundation. MATLAB and Simulink are registered trademarks of The MathWorks, Inc.</footer>
+
+</main>
+</div>
+</body>
+</html>

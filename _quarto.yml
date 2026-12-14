@@ -46,6 +46,7 @@ book:
         - labs/02-digit-recognition-on-raspberry-pi.qmd
         - labs/03-paddy-disease-on-mobile.qmd
         - labs/04-voice-commands-on-any-device.qmd
+        - labs/05-tb-chest-xray-on-raspberry-pi.qmd
         - labs/lab-template.qmd
     - references.qmd
 

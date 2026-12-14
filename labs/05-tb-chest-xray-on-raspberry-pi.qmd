@@ -1,0 +1,372 @@
+# Lab 5 — Screening Chest X-rays for Tuberculosis on a Raspberry Pi 5 with Simulink
+
+![The whole tutorial at a glance: seven stages from the data to the Raspberry Pi, with the measured results.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/workflow.png){#fig-lab5-overview width=100%}
+
+::: {.callout-important title="What you will build"}
+A Simulink model that runs on a Raspberry Pi 5 and tells a normal chest X-ray from one that shows tuberculosis (TB). You train a small convolutional neural network (CNN) in MATLAB on the public **Tuberculosis (TB) Chest X-ray Database**, put it in a Simulink model with a Deep Learning Toolbox **Predict** block, and press **Monitor & Tune**. Simulink generates the C++ code, copies it to the Pi, builds it there, and starts it. The Pi classifies one X-ray after another, switches its LED when it sees TB, and sends the results back to a display in Simulink. You write no C++ yourself. All the code is in one interactive Live Script with sliders.
+:::
+
+::: {.callout-warning title="A teaching example, not a medical device"}
+The network was trained on a public data set and has never been tested on patients or on images from another hospital. Do not use it to make decisions about anyone's health. The split is random, so the numbers in this lab are optimistic (see "What this lab does not show").
+:::
+
+::: {.callout-tip title="Get the code"}
+The Live Script, the helper functions, and the written tutorial are in the project folder [`matlab/projects/tb-chest-xray-on-raspberry-pi`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/tb-chest-xray-on-raspberry-pi). The same tutorial is also available as a standalone repository: [`samy101/embedded-ai-with-matlab`](https://github.com/samy101/embedded-ai-with-matlab), in the folder `06-tb-chest-xray-on-raspberry-pi`. The X-rays are **not** included. Download the data set from [kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset](https://www.kaggle.com/datasets/tawsifurrahman/tuberculosis-tb-chest-xray-dataset), unzip it, and put the folder `TB_Chest_Radiography_Database` in `data/raw` in the project folder. The license is not stated on the Kaggle page. Please cite T. Rahman et al., *Reliable Tuberculosis Detection using Chest X-ray with Deep Learning, Segmentation and Visualization*, IEEE Access 8, 2020.
+:::
+
+## Why this problem?
+
+Tuberculosis is still one of the world's deadliest infectious diseases, and it is most common where there are few radiologists. A chest X-ray is one of the cheapest ways to look for it. A small computer that can look at an X-ray and say "this one needs a doctor's attention first" could help sort images in a clinic with little equipment and a poor connection. It also shows what a Raspberry Pi can do with a trained network when no cloud service is available.
+
+### Problem statement
+
+Build a model that reads one chest X-ray and answers *Normal* or *TB* with a score, and run it on a Raspberry Pi 5.
+
+What makes it harder than it sounds:
+
+- **Few positives:** only about one X-ray in six shows TB. A network that always answered "Normal" would be right 83% of the time, so accuracy alone says little. We watch the share of TB cases that the network finds (the *recall*).
+- **A missed case is the worst mistake:** the threshold on the TB score trades missed cases against false alarms.
+- **A small device:** the network must run in a fraction of a second on a Pi, so it must be small.
+- **Faithful deployment:** the code on the Pi must give the same answers as the model that you validated in MATLAB.
+- **A data set with traps:** the two classes come from different sources, and a network can learn the source instead of the disease.
+
+## Learning objectives
+
+By the end of this lab, you should be able to:
+
+1. prepare a medical image data set: convert, shrink, and split it so that every group has the same share of the rare class;
+2. define and train a small CNN with a class-weighted loss, and evaluate it with a confusion matrix, recall, and precision;
+3. explain what the decision threshold does, and choose it for a screening task;
+4. put a trained network in a Simulink model with a **Predict** block;
+5. verify the model against MATLAB, then deploy it to a Raspberry Pi 5 with **Monitor & Tune** and read the results live;
+6. measure the time per image on the Pi with code execution profiling;
+7. list what a result like this does and does not prove.
+
+## Requirements
+
+**Software**
+
+- MATLAB R2026b (R2025a or later should work)
+- Deep Learning Toolbox
+- Statistics and Machine Learning Toolbox
+- Simulink and Simulink Coder
+- Embedded Coder and MATLAB Coder
+- Raspberry Pi Blockset (from the Add-On Explorer)
+
+Image Processing Toolbox is **not** needed.
+
+**Hardware**
+
+- A Raspberry Pi 5 with Raspberry Pi OS (64-bit), on the same network as your computer, with SSH turned on. The reference run used a Raspberry Pi 5 with 8 GB of memory and Debian 13. No camera, screen, or other add-on is needed.
+- A computer with about 1 GB of free disk space for the X-rays. No GPU is needed; none was used. The reference run used an Apple-silicon Mac.
+
+**Estimated time:** about 30 minutes for Steps 1–4 (training takes about 4 minutes) and about 30 minutes for Steps 5–8, mostly waiting for the Pi to build.
+
+## Our approach: a small CNN, a Simulink model, and Monitor & Tune
+
+The network has four convolution blocks and 97,890 parameters (about 0.4 MB). The Pi has no X-ray machine, so the Simulink model carries 40 test X-rays (20 normal, 20 TB) and steps through them, one every half second. **Monitor & Tune** (External mode) builds the model on the Pi and keeps the connection, so you see the answers live on your computer while the model runs on the board.
+
+| Step | What you do |
+|---|---|
+| 1 | Get the data and look at what is in it |
+| 2 | Shrink every X-ray to 128 × 128 gray pixels and split the images |
+| 3 | Define the network and train it |
+| 4 | Test it, and move the threshold |
+| 5 | Build the Simulink model with `buildTBModel` |
+| 6 | Check the model against MATLAB |
+| 7 | Run it on the Raspberry Pi |
+| 8 | Measure the speed |
+
+Open `TB_Xray_Tutorial.m` in MATLAB and run it section by section. The sliders in Steps 2, 4, and 5 re-run their section as you move them. The rest of this page shows the code and the results of one complete run.
+
+## Step 1 — Get the data
+
+Download and unzip the data set as described above. The folder has two sub-folders, one per class, with 512 × 512 PNG files. An `imageDatastore` uses the folder names as labels:
+
+```matlab
+rawFolder = fullfile("data","raw","TB_Chest_Radiography_Database");
+ds = imageDatastore(rawFolder,IncludeSubfolders=true,LabelSource="foldernames",FileExtensions=".png");
+ds.Labels = renamecats(ds.Labels,"Tuberculosis","TB");
+table(categories(ds.Labels),countcats(ds.Labels),VariableNames=["Class","Images"])
+```
+
+```
+    Class      Images
+    ________   ______
+    'Normal'    3500
+    'TB'         700
+```
+
+![Four normal (top) and four TB (bottom) X-rays from the test set, with the score of the trained network. The last TB image has a white box painted over part of it.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/samples.png){#fig-lab5-samples width=80%}
+
+Normal chest X-rays show dark, clear lungs. TB can show patchy, cloudy areas, but the difference can be subtle. The slider in the Live Script lets you browse the images.
+
+::: {.callout-note title="What is in the data set, and why it matters"}
+The X-rays come from several sources: the normal ones from the RSNA Pneumonia Detection Challenge (3,094) and from the US National Library of Medicine (406), the TB ones from the Belarus TB Portal (306) and from the National Library of Medicine (394). So the two classes were not collected in the same way. In our files 392 of the 700 TB images carry a color tint, and some have white boxes painted over parts of the image, while every normal image is plain gray. Three TB images appear twice. A network can learn such differences instead of the disease. We convert everything to gray, but we do not remove the duplicates or balance the sources, because this lab is about the workflow.
+:::
+
+## Step 2 — Prepare the images
+
+A Raspberry Pi has far less memory and speed than the computer you train on, so we make the images small. Each 512 × 512 image becomes 128 × 128 by averaging every 4 × 4 block of pixels, and it is stored as one byte per pixel. A few files are stored as color images, so we first turn them to gray with the standard luminance weights:
+
+```matlab
+X = zeros(128,128,1,N,"uint8");
+for i = 1:N
+    im = double(imread(ds.Files{i}));
+    if size(im,3) == 3
+        im = 0.299*im(:,:,1) + 0.587*im(:,:,2) + 0.114*im(:,:,3);
+    end
+    small = squeeze(mean(reshape(im,4,128,4,128),[1 3]));
+    X(:,:,1,i) = uint8(round(small));
+end
+```
+
+Then split the images at random into three groups, with the same share of TB in each: 70% to train the network, 15% to check progress while training (validation), and 15% to test the finished network. A fixed random seed gives the same groups every time.
+
+| Split | Normal | TB |
+|---|---|---|
+| Train | 2,450 | 490 |
+| Validation | 525 | 105 |
+| Test | 525 | 105 |
+
+The mean and standard deviation of the training pixels (129.1 and 65.7) go into the network's input layer in the next step, so that the deployed network can take raw pixel values.
+
+## Step 3 — Define and train the network
+
+The network is small on purpose. It has four blocks; each block is a 3 × 3 convolution that looks for patterns, batch normalization that keeps the numbers well scaled, ReLU, and 2 × 2 max pooling that halves the image. The images shrink from 128 × 128 to 8 × 8 while the number of feature maps grows from 16 to 128. Global average pooling turns each of the 128 maps into one number, dropout reduces overfitting during training, and a final fully connected layer gives two scores: Normal and TB.
+
+```matlab
+block = @(n) [convolution2dLayer(3,n,Padding="same")
+              batchNormalizationLayer
+              reluLayer
+              maxPooling2dLayer(2,Stride=2)];
+layers = [imageInputLayer([128 128 1],Normalization="zscore",Mean=pixelMean,StandardDeviation=pixelStd)
+          block(16)
+          block(32)
+          block(64)
+          block(128)
+          globalAveragePooling2dLayer
+          dropoutLayer(0.3)
+          fullyConnectedLayer(2)
+          softmaxLayer];
+net = dlnetwork(layers);
+```
+
+| Stage | Output size | Parameters |
+|---|---|---|
+| Input (scaled inside the network) | 1 × 128 × 128 | 0 |
+| Block 1: conv 3 × 3, batch norm, ReLU, max pool | 16 × 64 × 64 | 192 |
+| Block 2 | 32 × 32 × 32 | 4,704 |
+| Block 3 | 64 × 16 × 16 | 18,624 |
+| Block 4 | 128 × 8 × 8 | 74,112 |
+| Global average pooling, dropout 0.3 | 128 | 0 |
+| Fully connected, softmax | 2 | 258 |
+| **Total learnable** | | **97,890** (about 0.4 MB) |
+
+Because TB is five times rarer than normal, the loss gives every TB image five times the weight of a normal one. Without it, the network would be tempted to say "Normal" almost always. Training uses the Adam optimizer with a cosine learning-rate schedule for 20 epochs and mini-batches of 64:
+
+```matlab
+counts = countcats(Ytrain)';                     % [Normal TB]
+classWeights = sum(counts) ./ (2*counts);        % TB gets 5x the weight
+lossFcn = @(Yp,T) crossentropy(Yp,T,classWeights,WeightsFormat="C");
+options = trainingOptions("adam",InitialLearnRate=1e-3,LearnRateSchedule="cosine", ...
+    MaxEpochs=20,MiniBatchSize=64,Shuffle="every-epoch", ...
+    ValidationData={Xval,Yval},Metrics="accuracy",ExecutionEnvironment="cpu");
+[net,info] = trainnet(Xtrain,Ytrain,net,lossFcn,options);
+```
+
+Training took about **4 minutes** on an Apple-silicon Mac CPU. Each time you train, you get a slightly different network, so your numbers will differ a little from the ones on this page.
+
+## Step 4 — Test the network
+
+Now use the 630 test X-rays, which the network did not see while learning. For each X-ray the network returns a TB score between 0 and 1. An X-ray counts as TB when its score is at or above a **threshold**, which starts at 0.5. In the Live Script the threshold is a slider.
+
+```matlab
+scoresTest = minibatchpredict(net,Xtest);
+tbScore = scoresTest(:,2);
+isTB = tbScore >= threshold;          % threshold = 0.5, a slider in the Live Script
+confusionchart(Ytest,categorical(classNames(1+isTB),classNames))
+```
+
+![Confusion matrix of the test set at threshold 0.5: 524 normal and 103 TB X-rays are right, 1 normal X-ray is flagged as TB, and 2 TB X-rays are missed.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/confusion.png){#fig-lab5-confusion width=60%}
+
+| Measure | Result | Meaning |
+|---|---|---|
+| Accuracy | 99.5% | share of all 630 answers that are right |
+| TB recall | 98.1% | share of the 105 TB X-rays that the network found |
+| Normal recall | 99.8% | share of the 525 normal X-rays that were cleared |
+| TB precision | 99.0% | share of the "TB" answers that really were TB (103 of 104) |
+
+For screening, **recall** is the number to watch, because a missed case is the worst mistake. A lower threshold finds more TB (higher recall) but flags more normal X-rays by mistake (lower precision). The slider shows this live; the plot shows the whole range:
+
+![TB recall, normal recall, and TB precision on the test set for thresholds from 0 to 1. The dashed line is the default 0.5.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/threshold.png){#fig-lab5-threshold width=70%}
+
+## Step 5 — Build the Simulink model
+
+The Raspberry Pi has no X-ray machine, so the demo model carries 40 of the test X-rays (20 normal and 20 TB, picked at random) and steps through them, one every half second. The function `buildTBModel` creates the model, every block and every wire, so you can read the code and then open the model.
+
+```matlab
+save(fullfile("models","tbNetForSimulink.mat"),"net")
+rng(1)
+demoIdx = [normalIdx(randperm(numel(normalIdx),20)); tbIdx(randperm(numel(tbIdx),20))];
+demoIdx = demoIdx(randperm(40));
+imageBank = single(squeeze(X(:,:,1,demoIdx)));     % 128 x 128 x 40
+trueLabel = uint8(Y(demoIdx)=="TB")';               % 1 = TB
+save(fullfile("data","demoImages.mat"),"imageBank","trueLabel")
+buildTBModel("TBClassifier",piAddress,piUser)
+```
+
+![The model TBClassifier. The counter picks an image, the Predict block runs the network, the threshold turns the TB score into an answer, the LED shows it on the Pi, and the Display shows all four values on your computer.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/simulink_model.png){#fig-lab5-model width=100%}
+
+| Block | What it does |
+|---|---|
+| **Next image** (Counter Limited) | counts 0, 1, ..., 39 and starts again, one step every 0.5 s |
+| **Image bank** and **Pick image** | a 128 × 128 × 40 array holding the X-rays, and a selector that takes image number *n* |
+| **Network** (Predict) | the Deep Learning Toolbox block that runs the trained network and returns the Normal and TB scores |
+| **TB score**, **Threshold**, **Above threshold** | takes the TB score and compares it with 0.5 |
+| **Invert for LED**, **LED** | turns on the Pi's LED when the answer is TB. The Pi 5's LED block drives the LED the other way round, so the answer is inverted first (checked in Step 7) |
+| **Pack result**, **Result** | puts image number, correct answer, answer, and TB score in percent into one vector and shows it |
+
+Two settings are worth knowing. The image input is scaled inside the network (the `zscore` input layer), so the model passes raw pixel values straight in. And **Default parameter behavior** is set to **Inlined**, which builds the 40 images into the program. With the default **Tunable** setting, Simulink would send every pixel to the Pi, one small message at a time, when you connect. For this model that took about 20 minutes. With **Inlined**, building, copying, and starting takes about a minute and a half.
+
+## Step 6 — Check the model against MATLAB
+
+Before touching the Pi, run the model on your computer in normal simulation, log the TB score of all 40 images, and compare it with `minibatchpredict`:
+
+```matlab
+set_param(modelName,"SimulationMode","normal","StopTime","19.5")
+simOut = sim(modelName);
+simScore = squeeze(simOut.logsout.get("tbScore").Values.Data);
+matlabScore = minibatchpredict(net,reshape(imageBank,128,128,1,[]));
+sameAnswer = nnz((simScore >= 0.5) == (matlabScore(:,2) >= 0.5))
+maxScoreDifference = max(abs(simScore - matlabScore(:,2)))
+```
+
+```
+sameAnswer = 40
+maxScoreDifference = 2.8126e-07
+```
+
+All 40 answers are the same, and the scores agree to within single-precision rounding. All 40 are also correct for this demo set. This step confirms that the model is wired correctly. Then switch the model to external mode, which runs it on the board.
+
+## Step 7 — Run it on the Raspberry Pi
+
+**Set up the Pi once.** Install Raspberry Pi OS (64-bit), connect the Pi to your network, and turn on SSH. In MATLAB, open **Add-Ons > Manage Add-Ons**, select **Raspberry Pi Blockset**, and run its hardware setup. It stores the address and login and installs a small support program on the Pi. Then this works:
+
+```matlab
+r = raspi(piAddress,piUser)
+```
+
+```
+  raspi with properties:
+
+         DeviceAddress: '192.168.1.14'
+                  Port: 18734
+             BoardName: 'Raspberry Pi 5 Model'
+         AvailableLEDs: {'ACT'}
+```
+
+Now start the model in **External mode**. This is the same as clicking **Monitor & Tune** in the Simulink toolbar. Simulink generates C++ code, copies it to the Pi, builds it there with the Pi's own compiler, starts it, and connects back to your computer:
+
+```matlab
+tic
+set_param(modelName,"SimulationCommand","start")
+elapsedStart = toc
+```
+
+```
+elapsedStart = 85.1351
+```
+
+It took **85 seconds** the first time, because the Pi compiles the whole program. The model is now running on the Pi. Read the display a few times to see what the Pi is doing:
+
+```matlab
+rto = get_param(modelName+"/Result","RuntimeObject");
+values = double(rto.InputPort(1).Data(:))'    % [image, correct answer, answer, TB score in percent]
+```
+
+| Image | Truth | Predicted | TB score (%) |
+|---|---|---|---|
+| 0 | 0 | 0 | 0 |
+| 1 | 1 | 1 | 99.871 |
+| 3 | 1 | 1 | 99.966 |
+| 5 | 0 | 0 | 0.0562 |
+| 7 | 1 | 1 | 99.037 |
+| 9 | 1 | 1 | 92.975 |
+| 11 | 0 | 0 | 0.0645 |
+| 13 | 0 | 0 | 3.718 |
+
+Each row is one X-ray as seen on the Pi: the image number, the correct answer (1 = TB), the Pi's answer, and its TB score. External mode sends every second step to your computer, so the rows jump by two. The model itself classifies every image.
+
+**Check the Pi against MATLAB.** Collecting the rows over a minute and comparing them with the MATLAB scores of the same images gives:
+
+```
+imagesChecked = 20
+sameAsMATLAB = 20
+largestDifferencePercent = 3.1471e-05
+```
+
+The Pi gave the same answer as MATLAB on all 20 images it sent back, and the TB scores agree to 0.00003 percentage points. The other 20 images are only checked by the simulation in Step 6.
+
+**The LED.** We read the state file of the Pi's activity LED, `/sys/class/leds/ACT/brightness`, ten times a second for twenty seconds while the model was running. The LED was on for half of the samples, and the 40 X-rays are half TB. The on and off pattern matched the correct answers of the 40 images (which the network gets all right) in 97.3% of the samples, against 68% for the opposite pattern. The Pi 5's LED block drives the LED the other way round, which is why the model has the **Invert for LED** block. We read the state file; we did not film the LED.
+
+## Step 8 — Measure the speed
+
+Simulink can time the generated code on the Pi itself. Turn on **code execution profiling**, run the model for a minute, and stop it. Simulink then gives you the measured time of every step. Each step classifies one X-ray:
+
+```matlab
+set_param(modelName,"CodeExecutionProfiling","on","CodeProfilingSaveOptions","AllData")
+set_param(modelName,"SimulationCommand","start")
+pause(60)
+set_param(modelName,"SimulationCommand","stop")
+stepTimes = 1e3*executionProfile.Sections(2).ExecutionTimeInSeconds(2:end);
+table(median(stepTimes),min(stepTimes),max(stepTimes),numel(stepTimes), ...
+    VariableNames=["Median_ms","Fastest_ms","Slowest_ms","Steps"])
+```
+
+```
+   Median_ms    Fastest_ms    Slowest_ms    Steps
+   _________    __________    __________    _____
+     47.113        44.36        47.343        121
+```
+
+The Pi 5 needs about **47 ms** per X-ray (the first step is left out because it includes one-time setup). That is about 21 X-rays per second, from one core of generated C++ code that is not tuned for speed. The model only needs one X-ray every half second, so the Pi is idle most of the time.
+
+## What this lab does not show
+
+::: {.callout-warning title="Read the numbers with care"}
+- **The accuracy is optimistic.** The split is random, so X-rays from the same source (and possibly the same patient; the data set has no patient IDs) can be on both sides of the split. The two classes come from different sources, so the network may partly recognize where an image came from. As one check, we scored the test X-rays of the National Library of Medicine alone, where both classes come from the same source: 2 errors in 123 images (98.4% correct). That is reassuring, but it is a small group of images that appear in training in the same way. An honest study would split by patient or hospital, and would test on images from a different hospital.
+- **It was not tested on a real X-ray machine or on patients.** The Pi classified stored test X-rays. The accuracy on the Pi is the accuracy on those images, which is the same as in MATLAB. We did not measure the accuracy on new images captured with a camera or a scanner.
+- **The numbers will change a little when you train.** With only 105 TB test images, one or two images change the recall by one to two percentage points.
+- **The images were reduced to 128 × 128.** Small details that a doctor would see may be lost.
+- **Not medical advice.** A real screening tool needs clinical validation, regulatory approval, and a doctor who reads the images.
+:::
+
+## Results summary
+
+| Quantity | Reference result |
+|---|---|
+| X-rays | 4,200 (3,500 normal, 700 TB), reduced to 128 × 128 gray |
+| Split (random, same share of TB) | 2,940 train, 630 validation, 630 test |
+| Parameters / memory (single precision) | 97,890 / about **0.4 MB** |
+| Test accuracy | **99.5%** |
+| TB recall / TB precision | **98.1%** (103 of 105) / **99.0%** (103 of 104) |
+| Test errors | 2 TB X-rays missed, 1 normal X-ray flagged |
+| Same-source check (NLM X-rays only) | 2 errors in 123 images |
+| Training time (20 epochs, Mac CPU) | about 4 minutes |
+| Simulink simulation versus MATLAB | same answer for 40 of 40 demo X-rays, scores within 2.8e-7 |
+| Raspberry Pi versus MATLAB | same answer for the 20 images sent back, scores within 0.00003 percentage points |
+| First deployment (build on the Pi and start) | 85 seconds |
+| Time per X-ray on the Pi 5 | median **47.1 ms** (44.4 to 47.3 ms, 121 steps) |
+| Accuracy on new images from a scanner or camera | not measured |
+
+## Extension challenge
+
+Split the data honestly. Train on the Belarus and RSNA images and test on the National Library of Medicine images. The files `Normal.metadata.xlsx` and `Tuberculosis.metadata.xlsx` in the data set list the source of every image in their `URL` column. Compare the recall and the precision with the numbers above, and describe what the drop tells you about the random split.
+
+## Where to go next
+
+- **Move the threshold:** pick the point on the trade-off plot that suits a screening tool (high recall), change the **Threshold** block, and redeploy.
+- **Stream the images:** send X-rays from your computer to the Pi, for example with the UDP or TCP/IP blocks, instead of storing them in the model.
+- **Shrink the network:** quantize it to int8 and compare the accuracy and the time per X-ray (see Lab 2).
+- **Look at what the network sees:** use `gradCAM` to highlight the part of the X-ray that drives the answer, and check that it is the lungs and not a label or a box.
