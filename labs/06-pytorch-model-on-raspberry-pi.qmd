@@ -1,0 +1,333 @@
+# Lab 6 — Use a PyTorch Model in MATLAB and Run It on a Raspberry Pi 5
+
+![The whole tutorial at a glance: seven stages from the photos to the Raspberry Pi, with the measured results.](../matlab/projects/pytorch-model-on-raspberry-pi/images/workflow.png){#fig-lab6-overview width=100%}
+
+::: {.callout-important title="What you will build"}
+An image classifier on a Raspberry Pi 5 that was **built and trained in PyTorch**. You bring the PyTorch model **MNASNet 1.0** into MATLAB with one call to `importNetworkFromPyTorch`, check it on a known photo, classify 500 photos from the *Natural Images* data set, and read what the model says. Then you generate C++ code from the same network with `codegen`, copy it to the Pi, build it there, and run it. The Pi gives the same answers as MATLAB. **No Python is installed or run at any step.** All the code is in one interactive Live Script.
+:::
+
+::: {.callout-tip title="Get the code"}
+The Live Script, the helper functions, and the written tutorial are in the project folder [`matlab/projects/pytorch-model-on-raspberry-pi`](https://github.com/embedded-ai-with-matlab/embedded-ai-with-matlab.github.io/tree/main/matlab/projects/pytorch-model-on-raspberry-pi). The same tutorial is also available as a standalone repository: [`samy101/embedded-ai-with-matlab`](https://github.com/samy101/embedded-ai-with-matlab), in the folder `07-pytorch-model-on-raspberry-pi`. The photos are **not** included. Download the data set from [kaggle.com/datasets/prasunroy/natural-images](https://www.kaggle.com/datasets/prasunroy/natural-images), unzip it, and put the folder `natural_images` in `data/raw`. The model file is downloaded from MathWorks by the Live Script.
+:::
+
+## Why this problem?
+
+Most deep learning models today are first built in PyTorch, and many pretrained models are published only in that form. If you work in MATLAB, you do not have to leave it to use them. MATLAB can read a PyTorch model, treat it like a network of its own, and generate C++ code for a small board such as a Raspberry Pi. This lab shows the whole path on a model that is small enough for the Pi.
+
+### Problem statement
+
+Take a pretrained PyTorch classifier, use it in MATLAB on photos it was not built for, and run it on a Raspberry Pi 5.
+
+What makes it harder than it sounds:
+
+- **Preparing the photos the way the model expects:** a model only works well on photos that are resized, cropped, and normalized as its training photos were.
+- **Labels that do not match:** the model knows 1,000 ImageNet classes, while our photos have 8 categories. There is no honest "accuracy" without inventing a mapping, so we have to read the answers instead.
+- **Trusting an import:** without running PyTorch, how do we know the imported network is right?
+- **Code generation limits:** an imported network can contain structures that the code generator does not accept.
+- **A small device:** the code must build and run on the Pi with the tools that the Pi already has.
+
+## Learning objectives
+
+By the end of this lab, you should be able to:
+
+1. download a pretrained PyTorch model and import it into MATLAB with `importNetworkFromPyTorch`;
+2. inspect the imported network and explain why `expandLayers` is needed for code generation;
+3. prepare photos with the standard ImageNet recipe (resize, center crop, normalize);
+4. run a network on many photos, read its top-5 answers, and measure the time of every call;
+5. judge a pretrained model on photos with different labels, and explain why there is no accuracy figure;
+6. generate plain C++ code from a network with `codegen`;
+7. copy, build, and run the code on a Raspberry Pi from MATLAB, and check it against MATLAB.
+
+## Requirements
+
+**Software**
+
+- MATLAB R2026b (R2025a or later should work)
+- Deep Learning Toolbox
+- Image Processing Toolbox (for `imresize`)
+- MATLAB Coder and Embedded Coder
+- Add-ons from the Add-On Explorer: **Deep Learning Toolbox Converter for PyTorch Models**, **MATLAB Coder Interface for Deep Learning**, and **Deep Learning Toolbox Model for ResNet-50 Network** (only for the list of class names)
+
+**Hardware**
+
+- A Raspberry Pi 5 with Raspberry Pi OS (64-bit), on the same network as your computer, with SSH turned on. The standard image already has the `g++` compiler. The reference run used a Raspberry Pi 5 with 8 GB of memory and Debian 13. No camera or screen is needed.
+- A computer with about 600 MB of free disk space for the photos. No GPU is needed; none was used. The reference run used an Apple-silicon Mac.
+
+**Estimated time:** about 20 minutes for Steps 1–7 (the import takes a minute and code generation about two minutes) and about 10 minutes for Step 8.
+
+## Our approach: import, check, classify, generate, run
+
+MNASNet 1.0 has 4.4 million parameters (about 18 MB). The import gives a standard MATLAB `dlnetwork` made of ordinary layers, so MATLAB Coder can turn it into plain C++ that needs no extra library. The Pi gets the photos already prepared, runs the generated function, and returns the scores.
+
+| Step | What you do |
+|---|---|
+| 1 | Download the photos and pick 500, evenly from 8 categories |
+| 2 | Download the PyTorch model and import it |
+| 3 | Look inside the network |
+| 4 | Prepare a photo, and test the import on a known photo |
+| 5 | Classify the 500 photos and time every call |
+| 6 | Read the results |
+| 7 | Generate C++ code |
+| 8 | Run it on the Raspberry Pi and compare with MATLAB |
+
+Open `PyTorch_MNASNet_Tutorial.m` in MATLAB and run it section by section. The controls in Steps 4 and 6 re-run their section as you move them. The rest of this page shows the code and the results of one complete run.
+
+## Step 1 — Get the photos
+
+Download and unzip the data set as described above. It has 6,899 photos in eight folders. We pick **500**, spread evenly: 500 does not divide by 8, so four randomly chosen categories give 63 photos and the other four give 62. A fixed random seed gives you the same 500 every time, and the photos are copied into `data/selected`, one folder per category, so the folder name stays the label.
+
+```matlab
+rng(0)
+perCategory = floor(total/numel(categoryNames)) * ones(numel(categoryNames),1);
+extra = randperm(numel(categoryNames), total - sum(perCategory));
+perCategory(extra) = perCategory(extra) + 1;
+for c = 1:numel(categoryNames)
+    files = allPhotos.Files(allPhotos.Labels == categoryNames{c});
+    files = files(randperm(numel(files), perCategory(c)));
+    mkdir(fullfile(selectedFolder, categoryNames{c}))
+    for k = 1:numel(files)
+        copyfile(files{k}, fullfile(selectedFolder, categoryNames{c}));
+    end
+end
+```
+
+| Category | In the data set | Selected |
+|---|---|---|
+| airplane | 727 | 62 |
+| car | 968 | 62 |
+| cat | 885 | 63 |
+| dog | 702 | 63 |
+| flower | 843 | 62 |
+| fruit | 1,000 | 63 |
+| motorbike | 788 | 63 |
+| person | 986 | 62 |
+
+The photos come in different sizes: 125 of the 500 are 100 × 100 pixels, 62 are 256 × 256, and the rest range from 51 to 2,737 pixels. The network wants exactly 224 × 224, so Step 4 has to handle every size.
+
+## Step 2 — Download and import the PyTorch model
+
+MathWorks provides a ready-made copy of the PyTorch file, so we download it straight from MATLAB (18 MB). Then one call imports it. PyTorch stores a batch of images as *[batch, channels, height, width]*. The batch size is unknown, so we write `NaN`.
+
+```matlab
+modelFile = matlab.internal.examples.downloadSupportFile("nnet","data/PyTorchModels/mnasnet1_0.pt");
+net = importNetworkFromPyTorch(modelFile, PyTorchInputSizes=[NaN 3 224 224]);
+```
+
+The import takes about a minute (53 seconds in the reference run), so the Live Script saves the result and loads it next time. The result is a `dlnetwork`, MATLAB's own network object. From here on the PyTorch file plays no further role.
+
+## Step 3 — Look inside the network
+
+The top level shows only four items: an input layer and three blocks that hold the real layers. `analyzeNetwork(net)` opens an interactive viewer; the figure shows the same structure.
+
+![MNASNet 1.0 as imported into MATLAB, with the size of the data after each stage.](../matlab/projects/pytorch-model-on-raspberry-pi/images/architecture.png){#fig-lab6-architecture width=100%}
+
+`expandLayers` opens the three blocks and returns one flat list of layers. We need this flat form in Step 7.
+
+```matlab
+netFlat = expandLayers(net);
+```
+
+| Layer type | Count |
+|---|---|
+| BatchNormalization | 52 |
+| Convolution2D | 35 |
+| ReLU | 35 |
+| GroupedConvolution2D (depthwise) | 17 |
+| Addition (skip connections) | 10 |
+| ImageInput, GlobalAveragePooling2D, Flatten, Format, Permute, Dropout, FullyConnected | 1 each |
+| **Total** | **156** |
+
+Every layer is a standard MATLAB layer, with no custom layers. The network has 4,402,272 learnable parameters.
+
+## Step 4 — Prepare a photo, and test the import
+
+The standard recipe for ImageNet models: resize so the shorter side is 256 pixels, cut out the central 224 × 224 square, scale to 0–1, then subtract the ImageNet mean (0.485, 0.456, 0.406) and divide by the ImageNet standard deviation (0.229, 0.224, 0.225), color by color. The function `preprocessImage` does this.
+
+```matlab
+function x = preprocessImage(img)
+    if size(img,3) == 1, img = repmat(img,1,1,3); end
+    img = img(:,:,1:3);
+    [h,w,~] = size(img);
+    if h <= w
+        img = imresize(img, [256 NaN], Method="bilinear");
+    else
+        img = imresize(img, [NaN 256], Method="bilinear");
+    end
+    img = single(img)/255;
+    [h,w,~] = size(img);
+    top = floor((h-224)/2) + 1;   left = floor((w-224)/2) + 1;
+    img = img(top:top+223, left:left+223, :);
+    x = (img - reshape(single([0.485 0.456 0.406]),1,1,3)) ./ reshape(single([0.229 0.224 0.225]),1,1,3);
+end
+```
+
+Before trusting the import, test it on MATLAB's peppers photo. The network gives 1,000 raw scores, and `softmax` turns them into probabilities. The class names come from MATLAB's ResNet-50 package, which was trained on the same ImageNet classes in the same order (the PyTorch file has no names).
+
+```matlab
+classNames = loadImageNetClasses();
+x = preprocessImage(imread("peppers.png"));
+scores = extractdata(predict(net, dlarray(x,"SSCB")));
+probabilities = extractdata(softmax(dlarray(scores(:),"C")));
+[p,idx] = maxk(probabilities,5);
+table(classNames(idx), p, VariableNames=["Class","Probability"])
+```
+
+```
+         Class         Probability
+    _______________    ___________
+    "bell pepper"         0.99558
+    "cucumber"          0.0030723
+    "zucchini"         0.00034842
+    "maraca"           0.00021587
+    "grocery store"    0.00016957
+```
+
+A bell pepper with over 99% probability: the import works and the preprocessing matches what the model expects. The expanded network gives exactly the same scores as the original.
+
+## Step 5 — Classify the 500 photos
+
+For each photo: prepare it, run the network, keep the top-5 classes, and time the network call. One untimed call comes first, because the very first call is always slower.
+
+```matlab
+predict(net, dlarray(preprocessImage(readimage(photos,1)),"SSCB"));    % warm-up, not timed
+for k = 1:numPhotos
+    t0 = tic;
+    x = preprocessImage(imread(photos.Files{k}));
+    t1 = tic;
+    scores = extractdata(predict(net, dlarray(x,"SSCB")));
+    networkMs(k) = toc(t1)*1000;
+    probabilities = extractdata(softmax(dlarray(scores(:),"C")));
+    [top5Probability(k,:), top5Index(k,:)] = maxk(probabilities,5);
+    totalMs(k) = toc(t0)*1000;
+end
+```
+
+Everything goes into one table with a row per photo (photo, category, top-1 answer and probability, top-5 answers, time), which the script also saves as `data/results.csv`.
+
+## Step 6 — Read the results
+
+The model knows 1,000 ImageNet classes, but our photos have 8 labels, and the model's output numbers do not correspond to our folders. So instead of an accuracy we ask: **for each category, what does the model say, and does it make sense?**
+
+| Category | Mean top-1 probability | Most frequent top-1 answers |
+|---|---|---|
+| airplane | 71% | airliner (50), upright (2), warplane (2) |
+| car | 55% | sports car (32), minivan (14), convertible (3) |
+| cat | 47% | tabby (28), Egyptian cat (19), Border collie (2) |
+| dog | 59% | American Staffordshire terrier (5), Labrador retriever (4), bluetick (3) |
+| flower | 46% | daisy (14), pot (11), bee (6) |
+| fruit | 54% | lemon (10), maraca (6), orange (5) |
+| motorbike | 57% | moped (38), motor scooter (8), go-kart (3) |
+| person | 25% | Windsor tie (21), academic gown (11), neck brace (8) |
+
+![One photo from every category with the model's five most likely classes.](../matlab/projects/pytorch-model-on-raspberry-pi/images/examples.png){#fig-lab6-examples width=100%}
+
+Airplanes, cars, cats, and motorbikes get sensible answers. Dogs are spread over many breeds, which is right: ImageNet has 120 dog breeds and no "dog" class. Flowers and fruit are more scattered, since ImageNet has no plain "flower" class. *Person* is the weakest: ImageNet has no "person" class either, so the model describes the clothing (*Windsor tie*, *academic gown*) with low probability. This is not a fault of the import. It is what happens when a model meets labels it was never trained on.
+
+![Time of the network call per photo on the Mac. Median 6.0 ms. Eight calls took longer than 15 ms (the slowest 81 ms) and are not shown.](../matlab/projects/pytorch-model-on-raspberry-pi/images/latency.png){#fig-lab6-latency width=70%}
+
+In MATLAB on the Mac, the network call takes a median of **6.0 ms** per photo (mean 7.0 ms), and 10.1 ms on average including reading and preparing the photo.
+
+## Step 7 — Generate C++ code
+
+A Raspberry Pi does not run MATLAB, so we turn the network into C++. A tiny function, `mnasnetPredict`, is the entry point of the generated code:
+
+```matlab
+function scores = mnasnetPredict(in) %#codegen
+    persistent net
+    if isempty(net)
+        net = coder.loadDeepLearningNetwork("models/mnasnet_expanded.mat");
+    end
+    scores = extractdata(predict(net, dlarray(in,"SSCB")));
+end
+```
+
+It loads the *expanded* network. The first attempt with the imported network stops with *"Code generation for network layers including 'MNASNet:layers' is not supported. First expand the network using 'expandLayers'."* So we save the flat network and call `codegen`, asking for plain C++ with no extra library (`TargetLibrary="none"`):
+
+```matlab
+net = netFlat;
+save(fullfile("models","mnasnet_expanded.mat"),"net")
+x = preprocessImage(imread("peppers.png"));
+cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+codegen -config cfg mnasnetPredict -args {x} -d codegen/lib_cpp
+```
+
+The folder `codegen/lib_cpp` holds the C++ code and the weights, 21.8 MB in all. The whole interface is one function:
+
+```cpp
+extern void mnasnetPredict(const float in[150528], float scores[1000]);
+```
+
+## Step 8 — Run it on the Raspberry Pi
+
+Enter the address and user name of your Pi. 20 of the prepared photos go to the Pi in one binary file, and MATLAB keeps its own scores for the same photos. The generated C++ files, the weights, one MATLAB header file (`tmwtypes.h`), and the test program `pi/main.cpp` go into one archive. The `raspi` object copies it, builds it with the Pi's own `g++`, and runs it:
+
+```matlab
+r = raspi(piAddress, piUser);
+workDir = "MATLAB_ws/mnasnet_cpp";
+system(r, "rm -rf " + workDir + " && mkdir -p " + workDir);
+putFile(r, fullfile("pi","mnasnet_pi.tar"), workDir);
+system(r, "cd " + workDir + " && tar xf mnasnet_pi.tar");
+system(r, "cd " + workDir + " && g++ -O3 -fopenmp -I. *.cpp -o mnasnet 2>&1");
+runOutput = system(r, "cd " + workDir + " && CODER_DATA_PATH=$PWD/ ./mnasnet images.bin 20 scores.bin")
+```
+
+The scores come back to MATLAB for the comparison:
+
+```matlab
+[~,classPi] = max(scoresPi);  [~,classMatlab] = max(scoresMatlab);
+agreement = table(sum(classPi == classMatlab), numel(testIndex), max(abs(scoresPi - scoresMatlab),[],"all"), ...
+    VariableNames=["SameTop1","Photos","LargestScoreDifference"])
+```
+
+| Same top-1 class | Photos | Largest score difference |
+|---|---|---|
+| **20** | 20 | 0.000025 |
+
+| Quantity on the Raspberry Pi 5 | Result |
+|---|---|
+| Build with `g++` on the Pi | 5 s |
+| Time per photo, median (fastest to slowest) | **111 ms** (84 to 113 ms) |
+| Peak memory of the program | 37 MB |
+| Same top-1 class as MATLAB | 20 of 20 photos |
+
+The Pi takes about 18 times longer than the Mac for the same network, which is what we expect from a small board against a laptop. 111 ms is about nine photos per second.
+
+## What this lab does not show
+
+::: {.callout-warning title="Read the numbers with care"}
+- **There is no accuracy figure.** The model has 1,000 classes and the photos have 8 categories, so there is no honest way to count "right" and "wrong" without inventing a mapping. Step 6 shows what the model says and lets you judge.
+- **The import is checked against known answers, not against PyTorch.** We did not run PyTorch, so we cannot compare outputs number by number with the original. The checks are the peppers photo, the sensible answers for several categories, and that the expanded network and the Pi give the same answers as the imported network.
+- **The Pi ran 20 of the 500 photos**, received them already prepared, and the time is for the network call only. Preprocessing was not run on the Pi.
+- **The generated code is plain C++ without a performance library**, from one run on one Pi. Times varied from 84 to 113 ms. The ARM Compute Library, which we did not try, would probably be faster.
+- **A test harness that did not work.** MATLAB's processor-in-the-loop test (`VerificationMode="PIL"`) built the code and started it on the Pi, but the program ended before MATLAB could talk to it, and we did not find out why. Step 8 copies, builds, and runs the code directly instead.
+- **Check the terms** of the model file, the ImageNet-trained weights, and the Natural Images photos before using them for anything beyond learning.
+:::
+
+## Results summary
+
+| Quantity | Reference result |
+|---|---|
+| Model | MNASNet 1.0 from PyTorch, 4,402,272 parameters, 156 standard layers |
+| Import | one call, 53 seconds, no Python |
+| Check on `peppers.png` | bell pepper, 99.6% |
+| Photos | 500 (62 or 63 per category, 8 categories) |
+| Time per photo in MATLAB on the Mac (network only) | median **6.0 ms**, mean 7.0 ms |
+| Generated code | plain C++, 21.8 MB with the weights |
+| Raspberry Pi versus MATLAB | same top-1 class for **20 of 20** photos, scores within 0.000025 |
+| Time per photo on the Pi 5 (network only) | median **111 ms** (84 to 113 ms) |
+| Peak memory on the Pi | 37 MB |
+| Accuracy on the 8 categories | not defined (1,000 ImageNet classes against 8 labels) |
+
+## Extension challenge
+
+Import a second PyTorch model from the same MathWorks collection, for example MobileNetV2, and repeat Steps 4 to 8 with it. Compare the time per photo in MATLAB and on the Pi, the size of the generated code, and the answers for the *person* category. Which model would you pick for a Pi, and why?
+
+## Where to go next
+
+- **Bring your own model:** export a model you trained with `torch.export` (the `.pt2` format is recommended from R2026a) and import it the same way.
+- **Make the Pi faster:** install the ARM Compute Library on the Pi and generate code for it, or look at the MATLAB Coder Support Package for PyTorch and LiteRT Models.
+- **Use a camera:** connect a camera to the Pi and classify live photos. Then the resizing has to run on the Pi too.
+- **Map the labels:** write a table that maps ImageNet classes to your 8 categories (for example, all dog breeds to *dog*) and compute an accuracy with it. Compare it with the picture you get from Step 6.

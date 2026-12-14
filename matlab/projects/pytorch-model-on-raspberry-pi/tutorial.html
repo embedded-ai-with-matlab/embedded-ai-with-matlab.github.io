@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Use a PyTorch Model in MATLAB and Run It on a Raspberry Pi 5</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: documentation-example style: sticky step index, one 70ch reading column, Arial type, grey code and output boxes, blue links. */
+:root {
+  --ink: #212121;
+  --ink-soft: #5f6368;
+  --paper: #ffffff;
+  --panel: #f5f5f5;
+  --rule: #d9d9d9;
+  --trace: #0076a8;          /* link and step-marker blue */
+  --trace-soft: #e5f1f6;
+  --amber: #c45400;          /* orange accent: strings, callouts */
+  --code-bg: #f5f5f5;
+  --out-bg: #ffffff;
+  --plate: #ffffff;
+  --font-display: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-body: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  --font-mono: Menlo, Monaco, Consolas, "Courier New", monospace;
+  --step-0: 0.82rem;
+  --step-1: 1rem;
+  --step-2: 1.2rem;
+  --step-3: 1.5rem;
+  --step-4: 2.1rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+    --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+    --plate: #ffffff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ink: #e8eaed; --ink-soft: #a8adb3; --paper: #16181b; --panel: #202326; --rule: #34383d;
+  --trace: #4db3e6; --trace-soft: #13303d; --amber: #f0884a; --code-bg: #202326; --out-bg: #1a1c1f;
+  --plate: #ffffff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.62;
+}
+a { color: var(--trace); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--trace); outline-offset: 2px; border-radius: 2px; }
+
+.shell {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 3rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 2.5rem 4rem;
+}
+
+/* Step index */
+nav.index {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  align-self: start;
+  font-size: var(--step-0);
+  border-left: 1px solid var(--rule);
+  padding-left: 1rem;
+}
+nav.index p {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  margin: 0 0 0.6rem;
+}
+nav.index ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+nav.index a { color: var(--ink-soft); text-decoration: none; display: block; }
+nav.index a:hover { color: var(--trace); }
+nav.index .n { font-family: var(--font-mono); color: var(--trace); margin-right: 0.4rem; }
+
+main { min-width: 0; max-width: 46rem; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--trace);
+  letter-spacing: 0.04em;
+  margin: 0 0 0.6rem;
+}
+h1 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--step-4);
+  line-height: 1.12;
+  margin: 0 0 1.2rem;
+  text-wrap: balance;
+}
+h2 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-3);
+  line-height: 1.2;
+  margin: 3.5rem 0 1rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--rule);
+  text-wrap: balance;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+h2 .num {
+  font-family: var(--font-mono);
+  font-size: var(--step-1);
+  font-weight: 500;
+  color: var(--paper);
+  background: var(--trace);
+  border-radius: 3px;
+  padding: 0.05rem 0.45rem;
+  flex: none;
+}
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-2);
+  margin: 2.2rem 0 0.6rem;
+  text-wrap: balance;
+}
+p, li { max-width: 68ch; }
+.lede { font-size: 1.08rem; color: var(--ink); }
+
+/* Board spec strip */
+.spec {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.4rem;
+  font-family: var(--font-mono);
+  font-size: var(--step-0);
+  color: var(--ink-soft);
+  border-block: 1px solid var(--rule);
+  padding-block: 0.7rem;
+  margin: 1.6rem 0;
+}
+.spec b { color: var(--ink); font-weight: 500; }
+
+/* Key results */
+.results {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 1.8rem 0;
+}
+.results div { background: var(--panel); padding: 0.9rem 1rem; min-width: 0; }
+.results strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.results span { font-size: var(--step-0); color: var(--ink-soft); }
+
+.steps { padding-left: 1.3rem; }
+.steps li { margin-bottom: 0.3rem; }
+.steps code { font-size: 0.85em; }
+
+.req {
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 1rem 1.2rem;
+  font-size: 0.92rem;
+  margin: 1.6rem 0;
+}
+.req p { margin: 0.2rem 0; }
+.req b { font-weight: 600; }
+
+/* Code and output */
+code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 0.08em 0.3em; border-radius: 3px; }
+pre {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 1rem 0;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.code { background: var(--code-bg); border: 1px solid var(--rule); }
+pre.out {
+  background: var(--out-bg);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--trace);
+  color: var(--ink-soft);
+}
+.c { color: var(--ink-soft); font-style: italic; }
+.k { color: var(--trace); }
+.s { color: var(--amber); }
+
+/* Figures */
+figure { margin: 1.4rem 0; }
+figure .plate {
+  background: var(--plate);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+figure img { display: block; width: 100%; height: auto; max-width: 100%; }
+figure.narrow .plate { max-width: 34rem; }
+figcaption { font-size: var(--step-0); color: var(--ink-soft); margin-top: 0.45rem; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 0.45rem 0.7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--font-display); font-weight: 600; color: var(--ink-soft); border-bottom-color: var(--ink-soft); }
+td.num, th.num { text-align: right; }
+tr.best td { font-weight: 600; }
+
+.callout {
+  border-left: 3px solid var(--amber);
+  background: var(--panel);
+  padding: 0.8rem 1.1rem;
+  border-radius: 0 6px 6px 0;
+  margin: 1.4rem 0;
+}
+.callout p { margin: 0.3rem 0; }
+
+.seealso { font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.9; }
+.seealso code { background: var(--code-bg); }
+ol.refs { padding-left: 1.6rem; font-size: 0.92rem; }
+ol.refs li { margin-bottom: 0.5rem; overflow-wrap: anywhere; }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: var(--step-0); color: var(--ink-soft); }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  nav.index { position: static; border-left: 0; padding-left: 0; border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.5rem; }
+  nav.index ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  h1 { font-size: 1.85rem; }
+  nav.index ol { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* PDF / print */
+@page { size: A4; margin: 16mm 15mm 18mm; }
+@media print {
+  :root { --paper: #ffffff; --panel: #f5f5f5; --code-bg: #f5f5f5; }
+  body { font-size: 10.5pt; }
+  .shell { display: block; padding: 0; max-width: none; }
+  nav.index { display: none; }
+  main { max-width: none; }
+  h2 { break-before: page; margin-top: 0; border-top: 0; }
+  h2.keep { break-before: auto; margin-top: 2rem; }
+  h3 { break-after: avoid; }
+  figure, pre, .table-wrap, .results, .callout { break-inside: avoid; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a { color: var(--ink); }
+}
+.led { display: inline-block; width: 0.7em; height: 0.7em; border-radius: 50%; background: var(--led); margin-right: 0.45em; vertical-align: 0.02em; box-shadow: 0 0 0 1px var(--rule); }
+td:has(> .led) { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="shell">
+<nav class="index" aria-label="Steps">
+  <p>On this page</p>
+  <ol>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#step-1"><span class="n">1</span>Get the photos</a></li>
+    <li><a href="#step-2"><span class="n">2</span>Download and import the PyTorch model</a></li>
+    <li><a href="#step-3"><span class="n">3</span>Look inside the network</a></li>
+    <li><a href="#step-4"><span class="n">4</span>Prepare a photo for the network</a></li>
+    <li><a href="#step-5"><span class="n">5</span>Classify the 500 photos</a></li>
+    <li><a href="#step-6"><span class="n">6</span>Read the results</a></li>
+    <li><a href="#step-7"><span class="n">7</span>Generate C++ code</a></li>
+    <li><a href="#step-8"><span class="n">8</span>Run it on the Raspberry Pi</a></li>
+    <li><a href="#limits">What this does not show</a></li>
+    <li><a href="#next">Next steps</a></li>
+  </ol>
+</nav>
+
+<main>
+<p class="eyebrow">MATLAB R2026b · Embedded AI tutorial</p>
+<h1>Use a PyTorch Model in MATLAB and Run It on a Raspberry Pi 5</h1>
+
+<figure>
+  <div class="plate"><img src="images/workflow.png" alt="Workflow: photos, PyTorch model, import, prepare, classify, generate C++, run on the Pi" loading="lazy"></div>
+  <figcaption>The tutorial at a glance, with the measured results.</figcaption>
+</figure>
+<section id="overview">
+<p class="lede">This example shows how to take an image classifier that was built and trained in PyTorch, bring it into MATLAB®, and use it on 500 photos, all without writing or running any Python. You then generate C++ code from the same network and run it on a Raspberry Pi 5. The model is MNASNet 1.0, trained on ImageNet's 1,000 classes. The photos are the eight categories of the <em>Natural Images</em> data set from Kaggle.</p>
+
+<div class="spec" aria-label="Setup">
+  <span><b>MNASNet 1.0</b> from PyTorch</span>
+  <span><b>4.4 M</b> parameters</span>
+  <span><b>500</b> photos, 8 categories</span>
+  <span><b>1,000</b> ImageNet classes</span>
+  <span><b>Raspberry Pi 5</b> + generated C++</span>
+</div>
+
+<div class="results" aria-label="Key results">
+  <div><strong>1 call</strong><span><code>importNetworkFromPyTorch</code> turns the PyTorch file into a MATLAB network; no Python is installed or run</span></div>
+  <div><strong>99%</strong><span>probability for "bell pepper" on MATLAB's peppers photo, a first check that the import and the preprocessing are right</span></div>
+  <div><strong>6.0 ms</strong><span>per photo for the network in MATLAB on a Mac (median over 500 photos)</span></div>
+  <div><strong>20 of 20</strong><span>photos get the same top-1 class on the Pi as in MATLAB (scores within 0.000025)</span></div>
+  <div><strong>111 ms</strong><span>per photo on the Raspberry Pi 5, using 37 MB of memory</span></div>
+</div>
+
+<ol class="steps">
+  <li><strong>Get the photos</strong>: download the Natural Images data set and pick 500 photos, evenly from the eight categories.</li>
+  <li><strong>Download and import the PyTorch model</strong>: one MathWorks file, one function call.</li>
+  <li><strong>Look inside the network</strong>: 156 layers, all of them standard MATLAB layers.</li>
+  <li><strong>Prepare a photo for the network</strong>: resize, crop, and normalize the way the model was trained, and test on a known photo.</li>
+  <li><strong>Classify the 500 photos</strong>: top-5 classes, probabilities, and the time of every call.</li>
+  <li><strong>Read the results</strong>: what the model says for each category, and what it cannot tell us.</li>
+  <li><strong>Generate C++ code</strong>: <code>expandLayers</code> and <code>codegen</code> turn the network into plain C++.</li>
+  <li><strong>Run it on the Raspberry Pi</strong>: copy, build with the Pi's own compiler, run, and compare with MATLAB.</li>
+</ol>
+
+<p>All the code is in one interactive Live Script, <code>PyTorch_MNASNet_Tutorial.m</code>. Open it in MATLAB and run it section by section. The controls in Steps 4 and 6 re-run their section as you move them. This page follows the same steps and shows the results of one complete run.</p>
+
+<div class="req">
+  <p><b>Products:</b> MATLAB R2026b (R2025a or later should work), Deep Learning Toolbox, Image Processing Toolbox (for <code>imresize</code>), MATLAB Coder, and Embedded Coder.</p>
+  <p><b>Add-ons</b> (from the Add-On Explorer): <b>Deep Learning Toolbox Converter for PyTorch Models</b>, <b>MATLAB Coder Interface for Deep Learning</b>, and <b>Deep Learning Toolbox Model for ResNet-50 Network</b> (only to get the list of class names).</p>
+  <p><b>Computer:</b> any computer that runs MATLAB. The reference run used an Apple-silicon Mac, CPU only. Nothing here needs a GPU.</p>
+  <p><b>Board:</b> a Raspberry Pi 5 with Raspberry Pi OS (64-bit) on the same network as your computer, with SSH turned on. The standard image already has the <code>g++</code> compiler. The reference run used a Raspberry Pi 5 with 8 GB of memory and Debian 13. No camera or screen is needed.</p>
+</div>
+</section>
+
+<h2 id="step-1"><span class="num">1</span>Get the Photos</h2>
+<p>The photos come from the <em>Natural Images</em> data set on Kaggle: 6,899 pictures in eight folders (airplane, car, cat, dog, flower, fruit, motorbike, person). Download it from <a href="https://www.kaggle.com/datasets/prasunroy/natural-images">kaggle.com/datasets/prasunroy/natural-images</a>, unzip it, and put the folder <code>natural_images</code> in <code>data/raw</code>. The photos are not stored in this repository; check the data set's page for its terms.</p>
+<p>We do not need all of them. We pick <b>500</b>, spread evenly over the eight folders. 500 does not divide by 8, so four randomly chosen categories give 63 photos and the other four give 62. A fixed random seed gives you the same 500 every time, and the photos are copied into <code>data/selected</code> with one folder per category, so the folder name stays the label.</p>
+<pre class="code"><code>rng(0)
+perCategory = floor(total/numel(categoryNames)) * ones(numel(categoryNames),1);
+extra = randperm(numel(categoryNames), total - sum(perCategory));
+perCategory(extra) = perCategory(extra) + 1;
+for c = 1:numel(categoryNames)
+    files = allPhotos.Files(allPhotos.Labels == categoryNames{c});
+    files = files(randperm(numel(files), perCategory(c)));
+    mkdir(fullfile(selectedFolder, categoryNames{c}))
+    for k = 1:numel(files)
+        copyfile(files{k}, fullfile(selectedFolder, categoryNames{c}));
+    end
+end</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Category</th><th class="num">In the data set</th><th class="num">Selected</th></tr></thead>
+<tbody>
+<tr><td>airplane</td><td class="num">727</td><td class="num">62</td></tr>
+<tr><td>car</td><td class="num">968</td><td class="num">62</td></tr>
+<tr><td>cat</td><td class="num">885</td><td class="num">63</td></tr>
+<tr><td>dog</td><td class="num">702</td><td class="num">63</td></tr>
+<tr><td>flower</td><td class="num">843</td><td class="num">62</td></tr>
+<tr><td>fruit</td><td class="num">1,000</td><td class="num">63</td></tr>
+<tr><td>motorbike</td><td class="num">788</td><td class="num">63</td></tr>
+<tr><td>person</td><td class="num">986</td><td class="num">62</td></tr>
+<tr><th>Total</th><td class="num"><b>6,899</b></td><td class="num"><b>500</b></td></tr>
+</tbody></table></div>
+<p>The photos are not all the same size. 125 of the 500 are 100 × 100 pixels, 62 are 256 × 256, and the rest vary from 51 pixels on the shortest side to 2,737 pixels on the longest. The network wants exactly 224 × 224, so Step 4 has to deal with every size.</p>
+<h2 id="step-2"><span class="num">2</span>Download and Import the PyTorch Model</h2>
+<p>The model is <b>MNASNet 1.0</b>, a small image classifier that was trained in PyTorch on ImageNet, a collection of over a million photos in 1,000 classes (cat breeds, tools, fruit, vehicles, and so on). MathWorks provides a ready-made copy of the PyTorch file, so we download it straight from MATLAB. The file is 18 MB.</p>
+<pre class="code"><code>modelFile = matlab.internal.examples.downloadSupportFile("nnet","data/PyTorchModels/mnasnet1_0.pt");</code></pre>
+<p>Now the import itself, one function call. PyTorch stores a batch of images as <em>[batch, channels, height, width]</em>. We do not know the batch size in advance, so we write <code>NaN</code>, and the model takes 3 color channels of 224 × 224 pixels. The import takes about a minute (53 seconds in the reference run), so the script saves the result and loads it next time.</p>
+<pre class="code"><code>net = importNetworkFromPyTorch(modelFile, PyTorchInputSizes=[NaN 3 224 224]);</code></pre>
+<pre class="out">net = 
+  dlnetwork with properties:
+
+         Layers: [4×1 nnet.cnn.layer.Layer]
+    Connections: [3×2 table]
+     Learnables: [210×3 table]
+          State: [104×3 table]
+     InputNames: {'InputLayer1'}
+    OutputNames: {'MNASNet:classifier'}
+    Initialized: 1</pre>
+<p>The result is a <code>dlnetwork</code>, MATLAB's own network object. From here on the PyTorch file plays no further role. You can use, test, and deploy <code>net</code> like any network you built in MATLAB.</p>
+<h2 id="step-3"><span class="num">3</span>Look Inside the Network</h2>
+<p>The top level shows only four items: an input layer and three blocks that hold the real layers. This is how the import keeps the structure of the PyTorch model.</p>
+<pre class="out">  4×1 Layer array with layers:
+
+     1   'InputLayer1'          Image Input     224×224×3 images
+     2   'MNASNet:layers'       Network Layer   Network with 17 layers, 1 input and 1 output.
+     3   'MNASNet:mean_2'       Network Layer   Network with 4 layers, 1 input and 1 output.
+     4   'MNASNet:classifier'   Network Layer   Network with 2 layers, 1 input and 1 output.</pre>
+<p>The interactive viewer <code>analyzeNetwork(net)</code> opens every block in its own window. The figure below shows the same structure: a stem, a separable convolution, six stacks of <em>inverted residual blocks</em> (3, 3, 3, 2, 4, and 1 blocks), a 1 × 1 convolution, average pooling, and one fully connected layer with 1,000 outputs. The sizes under the boxes were measured by passing a photo through the imported network.</p>
+<figure>
+  <div class="plate"><img src="images/architecture.png" alt="MNASNet 1.0 stages with the size of the data after each stage" loading="lazy"></div>
+  <figcaption>MNASNet 1.0 as imported into MATLAB, with the size of the data after each stage.</figcaption>
+</figure>
+<p>To count the layers, <code>expandLayers</code> opens the three blocks and returns a network with one flat list of layers. We need this flat form again in Step 7.</p>
+<pre class="code"><code>netFlat = expandLayers(net);
+layerClasses = erase(arrayfun(@(l) string(class(l)), netFlat.Layers), "nnet.cnn.layer.");
+[names,~,j] = unique(layerClasses);
+layerCounts = sortrows(table(names, accumarray(j,1), VariableNames=["Layer","Count"]),"Count","descend")</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Layer type</th><th class="num">Count</th></tr></thead>
+<tbody>
+<tr><td>BatchNormalization</td><td class="num">52</td></tr>
+<tr><td>Convolution2D</td><td class="num">35</td></tr>
+<tr><td>ReLU</td><td class="num">35</td></tr>
+<tr><td>GroupedConvolution2D (the depthwise convolutions)</td><td class="num">17</td></tr>
+<tr><td>Addition (the skip connections)</td><td class="num">10</td></tr>
+<tr><td>ImageInput, GlobalAveragePooling2D, Flatten, Format, Permute, Dropout, FullyConnected</td><td class="num">1 each</td></tr>
+<tr><th>Total</th><td class="num"><b>156</b></td></tr>
+</tbody></table></div>
+<p>Every layer is a standard MATLAB layer. There are no custom layers, which is what makes code generation possible later. The network has 4,402,272 learnable numbers (parameters), about 18 MB.</p>
+<h2 id="step-4"><span class="num">4</span>Prepare a Photo for the Network</h2>
+<p>A network only works well on photos that are prepared the way its training photos were. For this model the recipe is the standard one for ImageNet models:</p>
+<ol>
+<li>Resize the photo so its <b>shorter side is 256 pixels</b>.</li>
+<li>Cut out the <b>central 224 × 224</b> square.</li>
+<li>Scale the pixel values to the range 0 to 1.</li>
+<li>For each color, subtract the ImageNet average (0.485, 0.456, 0.406 for red, green, blue) and divide by the ImageNet spread (0.229, 0.224, 0.225).</li>
+</ol>
+<p>The function <code>helpers/preprocessImage.m</code> does this. It also turns gray photos into three channels, so every photo ends up as a 224 × 224 × 3 array.</p>
+<pre class="code"><code>function x = preprocessImage(img)
+    if size(img,3) == 1, img = repmat(img,1,1,3); end
+    img = img(:,:,1:3);
+    [h,w,~] = size(img);
+    if h &lt;= w
+        img = imresize(img, [256 NaN], Method="bilinear");
+    else
+        img = imresize(img, [NaN 256], Method="bilinear");
+    end
+    img = single(img)/255;
+    [h,w,~] = size(img);
+    top = floor((h-224)/2) + 1;   left = floor((w-224)/2) + 1;
+    img = img(top:top+223, left:left+223, :);
+    x = (img - reshape(single([0.485 0.456 0.406]),1,1,3)) ./ reshape(single([0.229 0.224 0.225]),1,1,3);
+end</code></pre>
+<h3>A first test</h3>
+<p>Before trusting the import, we test it on a photo that ships with MATLAB and whose content we know: the peppers picture. The network gives 1,000 raw scores, one per ImageNet class, and the <em>softmax</em> function turns them into probabilities that add up to 1. The PyTorch file carries no class names, so we take them from MATLAB's ResNet-50 package. ResNet-50 was trained on the same ImageNet classes in the same order.</p>
+<pre class="code"><code>classNames = loadImageNetClasses();
+x = preprocessImage(imread("peppers.png"));
+scores = extractdata(predict(net, dlarray(x,"SSCB")));
+probabilities = extractdata(softmax(dlarray(scores(:),"C")));
+[p,idx] = maxk(probabilities,5);
+table(classNames(idx), p, VariableNames=["Class","Probability"])</code></pre>
+<pre class="out">         Class         Probability
+    _______________    ___________
+    "bell pepper"         0.99558
+    "cucumber"          0.0030723
+    "zucchini"         0.00034842
+    "maraca"           0.00021587
+    "grocery store"    0.00016957</pre>
+<p>A bell pepper with over 99% probability: the import works, and the preprocessing matches what the model expects. The expanded network from Step 3 gives exactly the same scores as the original (largest difference 0).</p>
+<h2 id="step-5"><span class="num">5</span>Classify the 500 Photos</h2>
+<p>Now the main loop. For each photo we prepare it, run the network, and keep the five most likely classes with their probabilities. We also time the network call for every photo. The very first call is always slower because MATLAB sets things up, so we run one call before timing.</p>
+<pre class="code"><code>predict(net, dlarray(preprocessImage(readimage(photos,1)),"SSCB"));    % warm-up, not timed
+for k = 1:numPhotos
+    t0 = tic;
+    x = preprocessImage(imread(photos.Files{k}));
+    t1 = tic;
+    scores = extractdata(predict(net, dlarray(x,"SSCB")));
+    networkMs(k) = toc(t1)*1000;
+    probabilities = extractdata(softmax(dlarray(scores(:),"C")));
+    [top5Probability(k,:), top5Index(k,:)] = maxk(probabilities,5);
+    totalMs(k) = toc(t0)*1000;
+end</code></pre>
+<p>Everything goes into one table with a row per photo: the photo, its category, the top-1 answer and probability, the top-5 answers, and the time. The script also saves it as <code>data/results.csv</code>. The first rows:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Photo</th><th>Category</th><th>Top-1 answer</th><th class="num">Probability</th><th>Top-5 answers</th></tr></thead>
+<tbody>
+<tr><td>airplane_0022</td><td>airplane</td><td>airship</td><td class="num">0.450</td><td>airship, canoe, airliner, bobsled, missile</td></tr>
+<tr><td>airplane_0025</td><td>airplane</td><td>warplane</td><td class="num">0.760</td><td>warplane, airliner, space shuttle, projectile, wing</td></tr>
+<tr><td>airplane_0081</td><td>airplane</td><td>airliner</td><td class="num">0.472</td><td>airliner, airship, space shuttle, trailer truck, container ship</td></tr>
+<tr><td>airplane_0099</td><td>airplane</td><td>airliner</td><td class="num">0.347</td><td>airliner, space bar, submarine, airship, space shuttle</td></tr>
+</tbody></table></div>
+<h2 id="step-6"><span class="num">6</span>Read the Results</h2>
+<p>There is one thing to be careful about. The model knows 1,000 ImageNet classes, but our photos have only 8 labels, and the model's output numbers do not correspond to our folders. There is no "accuracy" to compute without a mapping that we would have to invent. So we ask a simpler question: <b>for each category, what does the model say, and does it make sense?</b> The table shows the three most frequent top-1 answers for every category, with the number of photos that gave each answer.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Category</th><th class="num">Mean top-1 probability</th><th>Most frequent top-1 answers</th></tr></thead>
+<tbody>
+<tr><td>airplane</td><td class="num">71%</td><td>airliner (50), upright (2), warplane (2)</td></tr>
+<tr><td>car</td><td class="num">55%</td><td>sports car (32), minivan (14), convertible (3)</td></tr>
+<tr><td>cat</td><td class="num">47%</td><td>tabby (28), Egyptian cat (19), Border collie (2)</td></tr>
+<tr><td>dog</td><td class="num">59%</td><td>American Staffordshire terrier (5), Labrador retriever (4), bluetick (3)</td></tr>
+<tr><td>flower</td><td class="num">46%</td><td>daisy (14), pot (11), bee (6)</td></tr>
+<tr><td>fruit</td><td class="num">54%</td><td>lemon (10), maraca (6), orange (5)</td></tr>
+<tr><td>motorbike</td><td class="num">57%</td><td>moped (38), motor scooter (8), go-kart (3)</td></tr>
+<tr><td>person</td><td class="num">25%</td><td>Windsor tie (21), academic gown (11), neck brace (8)</td></tr>
+</tbody></table></div>
+<p>Airplanes, cars, cats, and motorbikes get sensible answers: <em>airliner</em> for 50 of 62 airplanes, <em>tabby</em> or <em>Egyptian cat</em> for 47 of 63 cats, <em>moped</em> or <em>motor scooter</em> for 46 of 63 motorbikes, and <em>sports car</em> or <em>minivan</em> for 46 of 62 cars. Dogs are spread over many breeds, which is correct, since ImageNet has 120 dog breeds and no "dog" class. The model is more scattered for flowers and fruit, because ImageNet has no plain "flower" class and names single fruits instead. <em>Person</em> is the weakest: ImageNet has no "person" class either, so the model describes what the person wears (<em>Windsor tie</em>, <em>academic gown</em>), with a much lower probability. This is not a fault of the import. It is what happens when a model meets labels it was never trained on, and a good reminder to check what a pretrained model was trained for.</p>
+<figure>
+  <div class="plate"><img src="images/examples.png" alt="One photo from each category with the five most likely ImageNet classes" loading="lazy"></div>
+  <figcaption>One photo from every category with the model's five most likely classes. Left of each pair: the photo. Right: the probabilities.</figcaption>
+</figure>
+<p>The Live Script lets you browse the photos with a category menu and a slider. Below is the time of the network call for each of the 500 photos, one at a time, on the Mac.</p>
+<figure class="narrow">
+  <div class="plate"><img src="images/latency.png" alt="Histogram of the prediction time per photo" loading="lazy"></div>
+  <figcaption>Time of the network call per photo. Median 6.0 ms. Eight calls took longer than 15 ms (the slowest 81 ms) and are not shown.</figcaption>
+</figure>
+<div class="table-wrap"><table>
+<thead><tr><th>Mean</th><th>Median</th><th>Slowest</th><th>Mean including reading and preparing the photo</th></tr></thead>
+<tbody><tr><td class="num">7.0 ms</td><td class="num">6.0 ms</td><td class="num">81.1 ms</td><td class="num">10.1 ms</td></tr></tbody></table></div>
+<h2 id="step-7"><span class="num">7</span>Generate C++ Code</h2>
+<p>A Raspberry Pi does not run MATLAB, so we turn the network into C++. We write a tiny MATLAB function, <code>mnasnetPredict</code>, that takes one prepared photo and returns the 1,000 scores. It is the <em>entry point</em> of the generated code:</p>
+<pre class="code"><code>function scores = mnasnetPredict(in) %#codegen
+    persistent net
+    if isempty(net)
+        net = coder.loadDeepLearningNetwork("models/mnasnet_expanded.mat");
+    end
+    scores = extractdata(predict(net, dlarray(in,"SSCB")));
+end</code></pre>
+<p>It loads the <em>expanded</em> network. Code generation cannot handle the nested blocks of the imported network: the first attempt stops with the message <em>"Code generation for network layers including 'MNASNet:layers' is not supported. First expand the network using 'expandLayers'."</em> So we save the flat network from Step 3 and call <code>codegen</code>. We ask for plain C++ without any extra library (<code>TargetLibrary="none"</code>), so the code compiles with the standard compiler of any Raspberry Pi. The input is declared as a 224 × 224 × 3 <code>single</code> array.</p>
+<pre class="code"><code>net = netFlat;
+save(fullfile("models","mnasnet_expanded.mat"),"net")
+x = preprocessImage(imread("peppers.png"));
+cfg = coder.config("lib");
+cfg.TargetLang = "C++";
+cfg.GenCodeOnly = true;
+cfg.DeepLearningConfig = coder.DeepLearningConfig(TargetLibrary="none");
+codegen -config cfg mnasnetPredict -args {x} -d codegen/lib_cpp</code></pre>
+<p>The folder <code>codegen/lib_cpp</code> now holds the C++ code and the weights, 21.8 MB in all. The whole interface is one function:</p>
+<pre class="code"><code>extern void mnasnetPredict(const float in[150528], float scores[1000]);</code></pre>
+<h2 id="step-8"><span class="num">8</span>Run It on the Raspberry Pi</h2>
+<p>Enter the address and user name of your Pi. The Pi needs SSH turned on and the <code>g++</code> compiler, which is part of the standard image.</p>
+<pre class="code"><code>piAddress = "raspberrypi.local";   % IP address or name of your Raspberry Pi
+piUser = "pi";                     % user name on the Raspberry Pi</code></pre>
+<p><b>Test images.</b> We send 20 of the prepared photos to the Pi, in one binary file, and keep MATLAB's scores for the same photos to compare. Note that the Pi gets the photos <em>already prepared</em>; the resizing and normalizing are done in MATLAB, so the time measured on the Pi is the network only.</p>
+<p><b>Package, copy, build, and run.</b> The generated C++ files, the weights, one MATLAB header file (<code>tmwtypes.h</code>), and a small test program <code>pi/main.cpp</code> go into one archive. The test program reads the images, calls <code>mnasnetPredict</code> for each one, times the call, and writes the scores to a file. Everything on the Pi is started from MATLAB through the <code>raspi</code> object. The generated code finds its weight files through the variable <code>CODER_DATA_PATH</code>.</p>
+<pre class="code"><code>r = raspi(piAddress, piUser);
+workDir = "MATLAB_ws/mnasnet_cpp";
+system(r, "rm -rf " + workDir + " &amp;&amp; mkdir -p " + workDir);
+putFile(r, fullfile("pi","mnasnet_pi.tar"), workDir);
+system(r, "cd " + workDir + " &amp;&amp; tar xf mnasnet_pi.tar");
+system(r, "cd " + workDir + " &amp;&amp; g++ -O3 -fopenmp -I. *.cpp -o mnasnet 2&gt;&amp;1");
+runOutput = system(r, "cd " + workDir + " &amp;&amp; CODER_DATA_PATH=$PWD/ ./mnasnet images.bin 20 scores.bin")</code></pre>
+<pre class="out">Built on the Pi in 5 seconds.
+
+initialize (load weights): 0.0 ms
+image 0: 107.40 ms
+image 1: 86.43 ms
+image 2: 102.43 ms
+...
+image 19: 88.15 ms
+peak memory (VmHWM): 37648 kB</pre>
+<p><b>Compare with MATLAB.</b> We bring the scores back and check that the Pi gives the same answers:</p>
+<pre class="code"><code>[~,classPi] = max(scoresPi);  [~,classMatlab] = max(scoresMatlab);
+agreement = table(sum(classPi == classMatlab), numel(testIndex), max(abs(scoresPi - scoresMatlab),[],"all"), ...
+    VariableNames=["SameTop1","Photos","LargestScoreDifference"])</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Same top-1 class</th><th>Photos</th><th>Largest score difference</th></tr></thead>
+<tbody><tr><td class="num"><b>20</b></td><td class="num">20</td><td class="num">0.000025</td></tr></tbody></table></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Quantity on the Raspberry Pi 5</th><th class="num">Result</th></tr></thead>
+<tbody>
+<tr><td>Build with <code>g++</code> on the Pi</td><td class="num">5 s</td></tr>
+<tr><td>Time per photo, median (fastest to slowest)</td><td class="num">111 ms (84 to 113 ms)</td></tr>
+<tr><td>Peak memory of the program</td><td class="num">37 MB</td></tr>
+<tr><td>Same top-1 class as MATLAB</td><td class="num">20 of 20 photos</td></tr>
+</tbody></table></div>
+<p>The Pi takes about 18 times longer than the Mac for the same network (111 ms compared with 6 ms), which is what we expect from a small board against a laptop. 111 ms is about nine photos per second, which is plenty for many projects.</p>
+<h2 id="limits">What This Does Not Show</h2>
+<div class="callout">
+  <p><strong>Read the numbers with care.</strong></p>
+</div>
+<ul>
+<li><b>No accuracy figure.</b> The model has 1,000 classes and the photos have 8 categories, so there is no honest way to count "right" and "wrong" without inventing a mapping. Step 6 shows what the model says and lets you judge.</li>
+<li><b>The import is checked against known answers, not against PyTorch.</b> We did not run PyTorch, so we cannot compare the outputs number by number with the original. The checks we have are the peppers photo (99% bell pepper), the sensible answers for several categories, and that the expanded network and the Pi give the same answers as the imported network.</li>
+<li><b>The Pi ran 20 of the 500 photos</b> and received them already prepared. Preprocessing was not run on the Pi. The speed is for the network call only.</li>
+<li><b>The generated code is plain C++ without a performance library</b>, as one function of one run on one Pi. Times varied from 84 to 113 ms. The ARM Compute Library, which we did not try, would probably be faster.</li>
+<li><b>A test harness that did not work.</b> We first tried MATLAB's processor-in-the-loop test (the <code>VerificationMode="PIL"</code> setting). The code built and started on the Pi, but the test program ended before MATLAB could talk to it, and we did not find out why. The direct route in Step 8 works, so the tutorial uses it.</li>
+<li><b>The model file comes from MathWorks.</b> Check its terms, and the terms of the ImageNet-trained weights and of the Natural Images photos, before using them for anything beyond learning.</li>
+</ul>
+<h2 id="next">Next Steps</h2>
+<ul>
+<li><b>Try another PyTorch model:</b> import a different model from the same MathWorks collection, such as MobileNetV2, and compare its speed with MNASNet.</li>
+<li><b>Bring your own model:</b> export a model you trained with <code>torch.export</code> (the <code>.pt2</code> format is recommended from R2026a) and import it the same way.</li>
+<li><b>Make the Pi faster:</b> install the ARM Compute Library on the Pi and generate code for it, or use the MATLAB Coder Support Package for PyTorch and LiteRT Models.</li>
+<li><b>Use a camera:</b> connect a camera to the Pi and classify live photos. Then the resizing has to run on the Pi too.</li>
+</ul>
+
+<h3>See Also</h3>
+<p class="seealso"><code>importNetworkFromPyTorch</code> · <code>dlnetwork</code> · <code>expandLayers</code> · <code>predict</code> · <code>softmax</code> · <code>imresize</code> · <code>coder.loadDeepLearningNetwork</code> · <code>codegen</code> · <code>raspi</code></p>
+
+<footer>Results from a full run of the Live Script on MATLAB R2026b, with an Apple-silicon Mac (CPU only) and a Raspberry Pi 5. Photos: Natural Images (Kaggle). Model: MNASNet 1.0 as provided by MathWorks. This is an independent tutorial and is not affiliated with MathWorks, PyTorch, or the Raspberry Pi Foundation. MATLAB and Simulink are registered trademarks of The MathWorks, Inc.</footer>
+
+</main>
+</div>
+</body>
+</html>
