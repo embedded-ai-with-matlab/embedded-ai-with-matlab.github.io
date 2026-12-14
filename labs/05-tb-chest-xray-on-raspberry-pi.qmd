@@ -152,6 +152,8 @@ layers = [imageInputLayer([128 128 1],Normalization="zscore",Mean=pixelMean,Stan
 net = dlnetwork(layers);
 ```
 
+![The network with the output size of every layer. The color shows the layer type, the height grows with the number of channels, and the sizes are height × width × channels.](../matlab/projects/tb-chest-xray-on-raspberry-pi/images/architecture.png){#fig-lab5-architecture width=100%}
+
 | Stage | Output size | Parameters |
 |---|---|---|
 | Input (scaled inside the network) | 1 × 128 × 128 | 0 |

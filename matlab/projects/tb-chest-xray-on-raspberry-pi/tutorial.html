@@ -384,7 +384,7 @@ end</code></pre>
    "test"    TB       105</pre>
 <p>The mean and standard deviation of the training pixels (129.1 and 65.7) are computed now. They go into the network's input layer in the next step, so that the deployed network can take raw pixel values.</p>
 <h2 id="step-3"><span class="num">3</span>Define and Train the Network</h2>
-<p>The network is small on purpose. It has four blocks; each block is a 3 × 3 convolution that looks for patterns, batch normalization that keeps the numbers well scaled, ReLU, and 2 × 2 max pooling that halves the image. The images shrink from 128 × 128 to 8 × 8 while the number of feature maps grows from 16 to 128. Global average pooling turns each of the 128 maps into one number, dropout reduces overfitting during training, and a final fully connected layer gives two scores: Normal and TB.</p>
+<p>The network is small on purpose. It has four blocks; each block is a 3 × 3 convolution that looks for patterns, batch normalization that keeps the numbers well scaled, ReLU, and 2 × 2 max pooling that halves the image. The images shrink from 128 × 128 to 8 × 8 while the number of feature maps grows from 16 to 128. Global average pooling turns each of the 128 maps into one number, dropout reduces overfitting during training, and a final fully connected layer gives two scores: Normal and TB. The picture after the code shows every layer with its output size.</p>
 <pre class="code"><code>block = @(n) [convolution2dLayer(3,n,Padding="same")
               batchNormalizationLayer
               reluLayer
@@ -399,6 +399,10 @@ layers = [imageInputLayer([128 128 1],Normalization="zscore",Mean=pixelMean,Stan
           fullyConnectedLayer(2)
           softmaxLayer];
 net = dlnetwork(layers);</code></pre>
+<figure>
+  <div class="plate"><img src="images/architecture.png" alt="Layer diagram of the chest X-ray network with the output size of every layer" loading="lazy"></div>
+  <figcaption>The network with the output size of every layer. The color shows the layer type, the height grows with the number of channels, and the sizes are height × width × channels.</figcaption>
+</figure>
 <div class="table-wrap"><table>
 <thead><tr><th>Stage</th><th class="num">Output size</th><th class="num">Parameters</th></tr></thead>
 <tbody>

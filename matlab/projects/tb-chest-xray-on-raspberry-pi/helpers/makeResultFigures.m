@@ -9,6 +9,10 @@ t = split == "test";
 Xtest = X(:,:,:,t); Ytest = Y(t);
 score = minibatchpredict(net, Xtest); tb = score(:,2);
 
+% Layer diagram of the network
+fig = plotImageNetworkArchitecture(net,[128 128 1],"Chest X-ray CNN on a 128 × 128 gray image");
+saveFigure(fig,"architecture")
+
 % Sample X-rays: 4 normal, 4 TB from the test set
 rng(3)
 nIdx = find(Ytest=="Normal"); tIdx = find(Ytest=="TB");

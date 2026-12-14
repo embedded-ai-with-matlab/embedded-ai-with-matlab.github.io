@@ -20,7 +20,7 @@ You train a small convolutional neural network in MATLAB that tells a normal che
 |---|---|
 | `TB_Xray_Tutorial.m` | The tutorial, one interactive Live Script. Open it in MATLAB and run it section by section. Sliders in Steps 2, 4, and 5 re-run their section as you move them |
 | `helpers/buildTBModel.m` | Builds the Simulink model `TBClassifier` (every block and wire) and sets it up for the Raspberry Pi 5 |
-| `helpers/makeWorkflowFigure.m`, `helpers/makeResultFigures.m` | Draw the figures of the written tutorial |
+| `helpers/makeWorkflowFigure.m`, `helpers/makeResultFigures.m`, `helpers/plotImageNetworkArchitecture.m` | Draw the figures of the written tutorial, including the layer diagram of the network |
 | `tutorial.html`, `TB-Xray-Tutorial.pdf` | The full write-up with the results of one complete run |
 
 The Live Script saves the prepared X-rays in `data/`, the network in `models/`, and the Simulink model and its generated code in the tutorial folder.
