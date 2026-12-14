@@ -1,5 +1,7 @@
 # Lab 1 — Vibration Severity Monitoring with MATLAB
 
+![The whole tutorial at a glance: seven steps from the recordings to the Arduino, with the main results.](../matlab/projects/vibration-severity-monitor/images/overview.png){#fig-lab1-overview width=100%}
+
 ::: {.callout-important title="What you will build"}
 A complete embedded AI application, from raw sensor data to a running device. Using **45 real IMU recordings from an Arduino Nano 33 BLE Sense Rev1**, you train a deep learning detector in MATLAB, compress it with pruning, projection, and quantization, generate C code, and deploy it to the same board. Every second, the board reports whether it is still, vibrating lightly, or vibrating strongly, and flags vibration it does not recognize.
 :::

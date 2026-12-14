@@ -1,5 +1,7 @@
 # Build a Vibration Severity Monitor from Your Own IMU Recordings on Arduino Nano 33 BLE Sense
 
+![Workflow of the tutorial](images/overview.png)
+
 This example shows how to train, compress, and deploy a vibration severity monitor using data recorded with the same Arduino® Nano 33 BLE Sense that runs the model. Every second, the board reports whether it is still, vibrating lightly, or vibrating strongly, and flags vibration it does not recognize.
 
 In the [first tutorial](https://github.com/samy101/embedded-ai-with-matlab/tree/main/01-vibration-anomaly-detection), the detector was trained on a public ceiling-fan dataset. On the board it reported every window as unknown, because the board and its surroundings looked nothing like the training data. This *domain shift* is the most common reason embedded AI models fail in the field. This example removes it by training on 45 recordings made with the board's own LSM9DS1 IMU. The deployed model reads exactly the sensor and settings it was trained on.
